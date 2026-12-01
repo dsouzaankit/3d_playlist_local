@@ -123,7 +123,7 @@ if (-not @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" -ErrorActio
     [void](Start-QuestHiddenProcess -Pwsh $pwsh -Script $PSCommandPath -Arguments @('-WorkflowPid', "$WorkflowPid", '-CleanupWhenGone'))
 }
 
-# 1d. Lock this PC the first time the headset starts moving after a URL push (the XR page, the
+# 1d. Lock this PC when the headset is in use at, or first starts moving after, a URL push (the XR page, the
 #     control page), while the workflow runs. One watcher shared with the Loop Segments companion:
 #     a running one adds this PID to its parents and this start exits.
 if ($cfg.lockPcAfterPush -ne $false) {
