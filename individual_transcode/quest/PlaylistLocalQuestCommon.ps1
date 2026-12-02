@@ -43,7 +43,6 @@ $script:PlaylistQuestDefaults = [ordered]@{
     xrHost          = 'auto'    # 'auto' | 'ip' | a host name
     historyOrigins  = @()       # extra origins the cleanup deletes ({pc} = this PC's address)
     enterExitSec    = 180       # End session: seconds a workflow window gets after Enter (0 = never kill)
-    lockPcAfterPush = $true     # lock this PC when the headset is in use at, or first starts moving after, a URL push (quest_tools Watch-QuestPushLock.ps1)
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
     session         = 'questPlaylistSession'
@@ -54,7 +53,6 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     xrHost          = 'questPlaylistXrHost'
     historyOrigins  = 'questPlaylistHistoryOrigins'
     enterExitSec    = 'questPlaylistEnterExitSec'
-    lockPcAfterPush = 'questLockPcAfterPush'
 }
 
 function Get-PlaylistQuestSettings {

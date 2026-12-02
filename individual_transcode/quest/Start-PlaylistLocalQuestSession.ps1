@@ -123,15 +123,11 @@ if (-not @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" -ErrorActio
     [void](Start-QuestHiddenProcess -Pwsh $pwsh -Script $PSCommandPath -Arguments @('-WorkflowPid', "$WorkflowPid", '-CleanupWhenGone'))
 }
 
-# 1d. Lock this PC when the headset is in use at, or first starts moving after, a URL push (the XR page, the
-#     control page), while the workflow runs. One watcher shared with the Loop Segments companion:
-#     a running one adds this PID to its parents and this start exits.
-if ($cfg.lockPcAfterPush -ne $false) {
-    $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script (Join-Path $script:QuestToolsRepo 'Watch-QuestPushLock.ps1') -Arguments @('-ParentPid', "$WorkflowPid")
-    Write-QuestLog "Playlist session: lock-after-push watcher started (PID $($p.Id)): the PC locks when the headset starts moving after a push."
-} else {
-    Write-QuestLog 'Playlist session: lock after push off (lockPcAfterPush=false).'
-}
+# 1d. Lock this PC when the XR page enters VR / AR (Enter VR / Enter AR), while the workflow runs.
+#     quest_tools' Watch-QuestXrLock.ps1, one watcher shared with the Loop Segments companion: a running
+#     one adds this PID to its parents and this start exits. On / off: quest_tools' lockPcOnXrEnter.
+$p = Start-QuestHiddenProcess -Pwsh $pwsh -Script (Join-Path $script:QuestToolsRepo 'Watch-QuestXrLock.ps1') -Arguments @('-ParentPid', "$WorkflowPid")
+Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC locks when the XR page enters VR / AR."
 
 # 2. Keep-awake: sensor off while the workflow runs (once per workflow PID).
 $have = @(Get-PlaylistQuestHelperProcesses -Pattern '*-KeepAwakeSession*' | Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$WorkflowPid\b" })

@@ -6,6 +6,5 @@
   "xrPort": 18768,
   "xrHost": "auto",
   "historyOrigins": [],
-  "enterExitSec": 180,
-  "lockPcAfterPush": true
+  "enterExitSec": 180
 }
