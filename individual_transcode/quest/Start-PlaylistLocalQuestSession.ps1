@@ -29,6 +29,10 @@
        companion, whose own quit does it), Invoke-QuestHeadset.ps1 -Cleanup (tabs, history, sensor
        on, Wi-Fi off).
 
+  Also, only when this PC is on an iPhone Personal Hotspot (172.20.10.x): the "Hotspot Screen On"
+  shortcut (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over USB), so the Quest can find
+  the hotspot; once the Quest shows on adb over it, the phone goes to the Home Screen (hotspotScreen=false: off).
+
   Nothing opens on the PC; the workflow window prints a sign-in link to the page instead.
 
   The workflow PID goes into %TEMP%\loopsegments-playlist-session.json, so the control page's
@@ -46,7 +50,9 @@ param(
     # Internal: wait until no registered workflow runs any more, then run the Quest cleanup (tabs,
     # history, sensor on, Wi-Fi off per wifiOffOnExit). The End session button stops this
     # helper and does that itself.
-    [switch] $CleanupWhenGone
+    [switch] $CleanupWhenGone,
+    # Internal: run ios_3d_loop_segments' usb\Open-IphoneHotspotScreen.ps1 and log how it ended.
+    [switch] $HotspotScreen
 )
 
 Set-StrictMode -Version Latest
@@ -67,6 +73,29 @@ if ($CleanupWhenGone) {
     if (-not $p.WaitForExit(180000)) { try { $p.Kill($true) } catch {} }
     $res = if (-not $p.HasExited) { 'timed out' } else { @{ 0 = 'done'; 1 = 'headset not on adb - the after-quit helper does it when it is back'; 3 = 'incomplete'; 4 = 'history delete postponed until the headset is worn' }[$p.ExitCode] }
     Write-QuestLog "Playlist session: Quest cleanup after the workflow - $res."
+    exit 0
+}
+
+if ($HotspotScreen) {
+    $ps1 = Get-PlaylistHotspotScreenScript
+    $wait = 600
+    try { $wait = [Math]::Max(0, [int](Get-PlaylistQuestSettings).hotspotScreenQuestWaitSec) } catch {}
+    Write-QuestLog "Playlist session: hotspot screen - running $ps1 (Quest wait $wait s)."
+    $p = Start-QuestHiddenProcess -Pwsh (Get-QuestPwshExe) -Script $ps1 -Arguments @('-NoWaitEnter', '-QuestWaitSec', "$wait")
+    # The script sends the phone Home as soon as the Quest shows on adb over the hotspot. Stopped when
+    # the workflow ends first, or past shortcut step (60 s) + Quest wait + Home / old-build relaunch (180 s).
+    $until = (Get-Date).AddSeconds($wait + 300)
+    $gone = $false
+    while (-not $p.WaitForExit(3000)) {
+        if (-not (Get-Process -Id $WorkflowPid -ErrorAction SilentlyContinue)) { $gone = $true }
+        if ($gone -or (Get-Date) -gt $until) { try { $p.Kill($true) } catch {}; break }
+    }
+    $res = if ($gone) { 'stopped: the workflow ended before the Quest joined' } elseif (-not $p.HasExited) { 'timed out' } else {
+        @{ 0 = 'Quest on the hotspot (or the screen opened)'; 1 = 'shortcut could not be run (phone locked? stuck USB?)'; 2 = 'no iPhone on USB'
+           3 = 'screen opened, Quest not seen on adb over the hotspot'; 4 = 'skipped: old Loop Segments build with an export running'
+           5 = 'Quest stayed on another Wi-Fi - pick the iPhone in its Wi-Fi list' }[$p.ExitCode] }
+    if (-not $res) { $res = "exit $($p.ExitCode)" }
+    Write-QuestLog "Playlist session: hotspot screen - $res."
     exit 0
 }
 
@@ -128,6 +157,28 @@ if (-not @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" -ErrorActio
 #     one adds this PID to its parents and this start exits. On / off: quest_tools' lockPcOnXrEnter.
 $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script (Join-Path $script:QuestToolsRepo 'Watch-QuestXrLock.ps1') -Arguments @('-ParentPid', "$WorkflowPid")
 Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC locks when the XR page enters VR / AR."
+
+# 1e. PC on the iPhone's Personal Hotspot (172.20.10.x): with no Wi-Fi client joined, iOS stops
+#     advertising the hotspot's Wi-Fi name soon after Hotspot turns on, so the Quest cannot find it.
+#     Run the "Hotspot Screen On" shortcut (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over
+#     USB; nothing when the Quest is already on adb over the hotspot), wait for the Quest, then Home.
+#     hotspotScreen=false turns it off.
+if ($cfg.hotspotScreen -ne $false) {
+    $hs = @(Get-PlaylistIphoneHotspotAddresses)
+    if ($hs.Count) {
+        $ps1 = Get-PlaylistHotspotScreenScript
+        $running = @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { ([string]$_.CommandLine) -like '*Open-IphoneHotspotScreen.ps1*' })
+        if (-not $ps1) {
+            Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')), but ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1 not found - hotspot screen skipped."
+        } elseif ($running.Count) {
+            Write-QuestLog 'Playlist session: hotspot screen already running - not started again.'
+        } else {
+            $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script $PSCommandPath -Arguments @('-WorkflowPid', "$WorkflowPid", '-HotspotScreen')
+            Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')) - Hotspot Screen On shortcut (PID $($p.Id); keep the phone unlocked)."
+        }
+    }
+}
 
 # 2. Keep-awake: sensor off while the workflow runs (once per workflow PID).
 $have = @(Get-PlaylistQuestHelperProcesses -Pattern '*-KeepAwakeSession*' | Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$WorkflowPid\b" })

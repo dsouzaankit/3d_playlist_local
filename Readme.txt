@@ -199,13 +199,19 @@ Run sequence:
 #   A new workflow start stops any such helper first (log: "stopped the last quit's history helper"), so it cannot
 #   close the new run's control page / Quest Browser or switch Wi-Fi off mid-run; the new run's quit cleans instead.
 #   Off: $env:PLAYLIST_QUEST_SESSION='0', or "session": false in individual_transcode\quest\playlist-quest.json.
+#   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), the session
+#     also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments' windows\usb\Open-IphoneHotspotScreen.ps1, over
+#     USB; phone unlocked) so iOS advertises the hotspot again and the Quest can find it; as soon as the Quest shows on
+#     adb over the hotspot the phone goes to the Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s; stops when
+#     the workflow ends). Nothing runs when the Quest is already on the hotspot. Off: "hotspotScreen": false.
 #   Details: individual_transcode\quest\README.md (workflow session, Session Control tile, End session, settings).
 #   Where things live: every playlist piece is in this repo, individual_transcode\quest\ (session start, End
 #     session, the Space / Enter key sender, its control page tiles PlaylistControlTiles.ps1, its settings
 #     playlist-quest.json; the segment bitrate rule in individual_transcode\Get-QuestLanSegmentBitrate.ps1).
 #     The Quest control page itself is one shared page hosted by quest_tools (QuestControlHost.ps1, port 18766):
 #     this repo adds its Session Control tile while a workflow runs, the Loop Segments companion adds its SKYBOX /
-#     phone LAN tiles while it runs, one page and one Quest tab either way. The Loop Segments repo is not needed;
+#     phone LAN tiles while it runs, one page and one Quest tab either way. The Loop Segments repo is not needed (except
+#     for the iPhone hotspot step above);
 #     its older loop-segments-windows.json questPlaylist* keys are still read when playlist-quest.json lacks a key.
 #   Generic headset layer (adb, finding the headset, proximity sensor, keep-awake, Wi-Fi off, Quest Browser
 #   DevTools, the control page host, the end-of-session cleanup, SKYBOX database): the quest_tools repo, P:\all_scripts\quest_tools ($env:QUEST_TOOLS_REPO, else <scripts root>\quest_tools,

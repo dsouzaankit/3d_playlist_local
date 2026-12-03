@@ -43,6 +43,8 @@ $script:PlaylistQuestDefaults = [ordered]@{
     xrHost          = 'auto'    # 'auto' | 'ip' | a host name
     historyOrigins  = @()       # extra origins the cleanup deletes ({pc} = this PC's address)
     enterExitSec    = 180       # End session: seconds a workflow window gets after Enter (0 = never kill)
+    hotspotScreen   = $true     # PC on the iPhone hotspot (172.20.10.x): run the "Hotspot Screen On" shortcut at start
+    hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
     session         = 'questPlaylistSession'
@@ -53,6 +55,8 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     xrHost          = 'questPlaylistXrHost'
     historyOrigins  = 'questPlaylistHistoryOrigins'
     enterExitSec    = 'questPlaylistEnterExitSec'
+    hotspotScreen   = ''        # no older key
+    hotspotScreenQuestWaitSec = ''
 }
 
 function Get-PlaylistQuestSettings {
@@ -62,7 +66,7 @@ function Get-PlaylistQuestSettings {
     foreach ($k in $script:PlaylistQuestDefaults.Keys) {
         $v = $script:PlaylistQuestDefaults[$k]
         $old = $script:PlaylistQuestLegacyKeys[$k]
-        if ($legacy -and $legacy.PSObject.Properties[$old] -and $null -ne $legacy.$old) { $v = $legacy.$old }
+        if ($old -and $legacy -and $legacy.PSObject.Properties[$old] -and $null -ne $legacy.$old) { $v = $legacy.$old }
         if ($own -and $own.PSObject.Properties[$k] -and $null -ne $own.$k) { $v = $own.$k }
         $out[$k] = $v
     }
@@ -119,6 +123,22 @@ function Get-PlaylistQuestCleanupArgs {
 # The running Loop Segments companion: its launcher shell or its Chromium (profile
 # ...\pcloud_web_companion\chromium-profile, main process). Not the REST log sink / exit watchdog,
 # which can outlive it. End session quits it, so its own quit cleans up the Quest.
+# This PC's IPv4 addresses on an iPhone Personal Hotspot (172.20.10.0/28: USB tether or Wi-Fi).
+function Get-PlaylistIphoneHotspotAddresses {
+    return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -like '172.20.10.*' -and [string]$_.AddressState -eq 'Preferred' } |
+            ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
+}
+
+# ios_3d_loop_segments\windows\usb\Open-IphoneHotspotScreen.ps1 (next to the older shared settings file).
+function Get-PlaylistHotspotScreenScript {
+    $legacy = Get-QuestLegacySettingsPath
+    if (-not $legacy) { return $null }
+    $p = Join-Path (Split-Path -Parent $legacy) 'usb\Open-IphoneHotspotScreen.ps1'
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    return $null
+}
+
 function Get-PlaylistQuestCompanionProcesses {
     return @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe' OR Name = 'chrome.exe'" -ErrorAction SilentlyContinue |
             Where-Object {

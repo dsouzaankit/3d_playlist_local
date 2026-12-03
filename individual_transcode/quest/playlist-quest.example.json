@@ -6,5 +6,7 @@
   "xrPort": 18768,
   "xrHost": "auto",
   "historyOrigins": [],
-  "enterExitSec": 180
+  "enterExitSec": 180,
+  "hotspotScreen": true,
+  "hotspotScreenQuestWaitSec": 600
 }
