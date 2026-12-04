@@ -89,8 +89,7 @@ if ($HotspotScreen) {
     $cfgHs = Get-PlaylistQuestSettings
     $leaveSsids = @()
     if ($cfgHs.pcWifiJoin -ne $false -and $cfgHs.pcWifiLeaveOther -ne $false) {
-        $allow = @(Get-QuestWifiWhitelist)
-        $leaveSsids = @(Get-PlaylistPcWifiConnectedSsids | Where-Object { -not (Test-QuestWifiWhitelisted -Name $_ -Whitelist $allow) })
+        $leaveSsids = @(Get-PlaylistPcWifiConnectedSsids | Where-Object { -not (Test-QuestWifiWhitelisted -Name $_) })
     }
     $tetherSeen = $false
     $checkTether = {
@@ -215,7 +214,7 @@ if ($cfg.hotspotScreen -ne $false) {
     }
     # @() around the whole if: an if expression unrolls an empty array to $null, and $null.Count
     # throws under StrictMode (seen: the session starter died here, iPhone on USB, PC on another Wi-Fi).
-    $ap = @(if ($why) { Get-PlaylistPcWifiConnectedMatch -Match @(Get-QuestWifiWhitelist) })
+    $ap = @(if ($why) { Get-PlaylistPcWifiConnectedMatch })
     if (-not $why) {
         # Neither: nothing to do.
     } elseif ($ap.Count) {

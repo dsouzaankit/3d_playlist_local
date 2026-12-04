@@ -46,7 +46,7 @@ $script:PlaylistQuestDefaults = [ordered]@{
     hotspotScreen   = $true     # PC on the iPhone hotspot (172.20.10.x): run the "Hotspot Screen On" shortcut at start
     hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
     pcWifiJoin      = $true     # workflow start: join a saved Wi-Fi on quest_tools' wifiWhitelist when one is in range
-    pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else back to the Wi-Fi it was on)
+    pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else treated as not joined)
     pcWifiLeaveOther = $true    # no whitelisted AP joined: disconnect from any other Wi-Fi (Quest uses the iPhone hotspot)
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
@@ -153,6 +153,7 @@ function Get-PlaylistIphoneUsbmuxDevices {
         $psi.CreateNoWindow = $true
         $p = [System.Diagnostics.Process]::Start($psi)
         $outTask = $p.StandardOutput.ReadToEndAsync()
+        [void]$p.StandardError.ReadToEndAsync()  # drained, or a chatty stderr fills its pipe and hangs py
         if (-not $p.WaitForExit($TimeoutSec * 1000)) { try { $p.Kill($true) } catch {}; return @() }
         $list = @($outTask.Result | ConvertFrom-Json -ErrorAction Stop)
         return @($list | Where-Object { $_ } | ForEach-Object { '{0} ({1})' -f $_.DeviceName, $_.ConnectionType })
@@ -178,20 +179,9 @@ function Get-PlaylistPcWifiConnectedSsids {
     return @($out)
 }
 
-# SSIDs this PC's Wi-Fi is connected to that are on -Match (quest_tools' wifiWhitelist, less wifiIgnore), from netsh wlan show interfaces.
+# The connected SSIDs on quest_tools' wifiWhitelist (less wifiIgnore).
 function Get-PlaylistPcWifiConnectedMatch {
-    param([string[]] $Match)
-    if (-not @($Match | Where-Object { $_ }).Count) { return @() }
-    $out = @()
-    $state = ''
-    foreach ($line in @(netsh wlan show interfaces 2>$null)) {
-        if ($line -match '^\s+State\s*:\s*(.+)$') { $state = $Matches[1].Trim() }
-        elseif ($line -match '^\s+SSID\s*:\s*(.+)$') {
-            $ssid = $Matches[1].Trim()
-            if ($state -eq 'connected' -and (Test-QuestWifiWhitelisted -Name $ssid -Whitelist $Match)) { $out += $ssid }
-        }
-    }
-    return @($out)
+    return @(Get-PlaylistPcWifiConnectedSsids | Where-Object { Test-QuestWifiWhitelisted -Name $_ })
 }
 
 # This PC's usable IPv4 addresses on its Wi-Fi adapter (physical, 802.11, up; not link-local).
