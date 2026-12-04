@@ -1064,30 +1064,23 @@ function Invoke-FisheyePass2TranscodePass {
     }
 }
 
-function Invoke-FisheyePass2DlnaTailRefresh {
+function Complete-FisheyePass2DlnaSlots {
+    <#
+    .SYNOPSIS
+      End of the chase: rounds alternate 3d_op_00 / 3d_op_01, so after two or more rounds both slots
+      already hold this clip's last two chunks. Only a clip done in one round leaves the other slot on
+      the previous clip: copy that round's slot onto it (no re-encode, so the clip is not played again).
+    #>
     param(
-        [string] $AvsFullPath,
-        [string] $TranscodeScriptPath,
-        [double] $MezzanineDurationSec,
+        [int] $WrittenRounds,
+        [int] $LastSlot,
         [double] $LastRoundProgressSec
     )
-    if ($MezzanineDurationSec -le 0) { return }
-    $tailSpanSec = [Math]::Min(120.0, $MezzanineDurationSec)
-    $seekSec = [Math]::Max(0.0, $MezzanineDurationSec - $tailSpanSec)
-    $seekMs = [int64][Math]::Floor($seekSec * 1000.0)
-    Write-Host ''
-    Write-Host ("Pass-2 DLNA tail refresh: last round wrote ~{0}s (<60s leaves one 3d_op slot stale); re-encoding {1}s from seek {2}s to refresh both 3d_op_00/3d_op_01" -f `
-        [math]::Round($LastRoundProgressSec, 2), [math]::Round($tailSpanSec, 2), [math]::Round($seekSec, 2))
-    $ec = Invoke-FisheyePass2TranscodePass -AvsFullPath $AvsFullPath -TranscodeScriptPath $TranscodeScriptPath `
-        -SeekMs $seekMs
-    if ($ec -eq 130) {
-        throw 'Launcher parent closed during pass-2 DLNA tail refresh.'
-    }
-    if ($ec -ne 0) {
-        Write-Warning "Pass-2 DLNA tail refresh exited with code $ec (3d_op segments may still be partially stale)."
-    } else {
-        Write-Host 'Pass-2 DLNA tail refresh finished (both segment slots should match clip end).'
-    }
+    if ($WrittenRounds -ne 1) { return }
+    if (-not (Get-Command Copy-DlnaWrapSlotIfShortClip -ErrorAction SilentlyContinue)) { return }
+    if ([string]::IsNullOrWhiteSpace($segmentOutputRootFull)) { return }
+    [void](Copy-DlnaWrapSlotIfShortClip -Directory $segmentOutputRootFull -Suffix $script:SegmentNameSuffix `
+        -OutputDurationSec $LastRoundProgressSec -StartNumber $LastSlot)
 }
 
 function Invoke-FisheyePass2ChaseLoop {
@@ -1113,6 +1106,8 @@ function Invoke-FisheyePass2ChaseLoop {
     $round = 0
     $staleWaits = 0
     $lastEncodedSec = 0.0
+    $writtenRounds = 0
+    $lastWrittenSlot = 0
 
     Write-Host "Pass-2 chase loop: resume state $stateFile"
     while ($true) {
@@ -1167,6 +1162,8 @@ function Invoke-FisheyePass2ChaseLoop {
         $progressSec = $lastEncodedSec - $seekStartSec
         if ($progressSec -ge 0.5) {
             $lastRoundProgressSec = $progressSec
+            $writtenRounds++
+            $lastWrittenSlot = $segmentStart
         }
         if ($ec -eq $script:ExitCodeWorkflowTimeout) {
             if ($progressSec -ge 0.5) {
@@ -1215,11 +1212,8 @@ function Invoke-FisheyePass2ChaseLoop {
 
     Write-Host "Pass-2 chase loop finished after $round round(s); last encoded ~$([math]::Round($lastEncodedSec, 2))s"
 
-    $mezzDurFinal = Get-SafeFfprobeDurationSeconds -MediaPath $MezzanineFullPath -FfprobeExe $FfprobeExe
-    if ($null -ne $mezzDurFinal -and $mezzDurFinal -gt 0 -and $lastRoundProgressSec -gt 0 -and $lastRoundProgressSec -lt 60) {
-        Invoke-FisheyePass2DlnaTailRefresh -AvsFullPath $AvsFullPath -TranscodeScriptPath $TranscodeScriptPath `
-            -MezzanineDurationSec $mezzDurFinal -LastRoundProgressSec $lastRoundProgressSec
-    }
+    Complete-FisheyePass2DlnaSlots -WrittenRounds $writtenRounds -LastSlot $lastWrittenSlot `
+        -LastRoundProgressSec $lastRoundProgressSec
 }
 
 function Get-FisheyeChaseLogPaths {

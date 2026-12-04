@@ -469,9 +469,11 @@ Run sequence:
 #     same integer CFR snap as pass 1 / flat.
 #     60-second DLNA segments: -segment_time 60 -segment_wrap 2 -reset_timestamps 1
 #     Chase (fisheye_temp\avs): each round -t 60 max; alternates -segment_start_number 0 then 1
-#     After a round (or tail mux) shorter than 60s: copy that slot onto the other (00<->01)
-#       so both 3d_op_00/01_LR_180_FISHEYE.mkv refresh (short clips never open the second mux file)
-#     Tail refresh at chase end may re-mux up to ~120s from clip tail when last round <60s
+#     Short rounds are normal on clips under ~3 min (a round stops at pass-1's write head); the
+#       other slot keeps the previous chunk, so the XR page / Skybox play every chunk once, in order.
+#     Chase end: if the whole clip was one round, copy that slot onto the other (00<->01) so the
+#       previous clip does not linger; after 2+ rounds both slots already hold this clip's end.
+#       (No end-of-clip re-encode: it replayed up to the last 120s and held up the next clip.)
 #     Context-menu / -ChaseWorker: same chase logic; see individual_transcode\LOGS.md
 #   AVS: fisheye_temp\avs\StreamTo3D.fisheye_temp.{source}.avs (passthrough template; no StreamTo3D MDepan)
 #   Context menu (common video types) -> Prepare v360 fisheye + chase DLNA segments:

@@ -1726,7 +1726,9 @@ try {
         }
     }
     Write-Host "FFmpeg exit code: $exitCode"
-    if ($exitCode -eq 0 -and (Get-Command Copy-DlnaWrapSlotIfShortClip -ErrorAction SilentlyContinue)) {
+    # A fisheye chase round is one chunk of the clip: the other slot holds the chunk before it, so
+    # copying over it would drop that chunk (the chase loop copies only when the whole clip was one round).
+    if ($exitCode -eq 0 -and -not $fisheyePass2ChaseRound -and (Get-Command Copy-DlnaWrapSlotIfShortClip -ErrorAction SilentlyContinue)) {
         $writtenSec = 0.0
         if (-not [string]::IsNullOrWhiteSpace($ffmpegStdErrLogPath)) {
             $writtenSec = Get-FfmpegStderrMaxOutputTimeSec -StdErrPath $ffmpegStdErrLogPath
