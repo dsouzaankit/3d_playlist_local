@@ -211,8 +211,10 @@ Run sequence:
 #   A new workflow start stops any such helper first (log: "stopped the last quit's history helper"), so it cannot
 #   close the new run's control page / Quest Browser or switch Wi-Fi off mid-run; the new run's quit cleans instead.
 #   Off: $env:PLAYLIST_QUEST_SESSION='0', or "session": false in individual_transcode\quest\playlist-quest.json.
-#   PC Wi-Fi: first, the workflow window joins a saved Wi-Fi on the router whitelist, pcWifiWhitelist (["5pmY",
-#     "3pKe"]: text in the profile name / SSID, in preference order, 5 GHz first within one) when one is in range (scans
+#   PC Wi-Fi: first, the workflow window joins a saved Wi-Fi on the router whitelist, quest_tools' wifiWhitelist
+#     (["5pmY", "3pKe"] in quest_tools\quest-tools.json; the Loop Segments companion keeps its own 5pmY match: text in the profile
+#     name / SSID, in preference order, 5 GHz first within one; exact names in wifiIgnore, e.g. ATT-WIFI-3pKe_2.4GHz,
+#     are skipped) when one is in range (scans
 #     up to 3 times; netsh, saved profiles only). Already on one: nothing. Not joined (none in range, no saved one, or no IPv4
 #     within 25 s): the PC's Wi-Fi disconnects from the other router it is on, so the Quest uses the iPhone hotspot
 #     (Ethernet is not touched). When the iPhone answers over USB (pymobiledevice3 usbmux list, or the tether is up),
@@ -226,7 +228,7 @@ Run sequence:
 #     Loop Segments' windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
 #     Why a whitelist rather than any router in range: on these APs mDNS works (the Quest resolves <COMPUTERNAME>.local
 #     there; see the mDNS check below, done on 5pmY), and we have their admin credentials, so their settings (channel,
-#     client isolation, reboot) are ours to fix. Add an AP to pcWifiWhitelist only when both hold for it. On an unknown router either can fail: mDNS / client-to-client traffic is often blocked, and
+#     client isolation, reboot) are ours to fix. Add an AP to wifiWhitelist only when both hold for it. On an unknown router either can fail: mDNS / client-to-client traffic is often blocked, and
 #     nothing there can be changed. mDNS is how the PC learns the Quest's wireless-debugging port, which is random and
 #     changes after Wi-Fi off or a reboot (adb mdns services -> _adb-tls-connect._tcp, quest_tools lib\QuestAdb.ps1;
 #     before that it tries the last address and port that worked). Client isolation off is needed for that lookup and
@@ -241,7 +243,7 @@ Run sequence:
 #     Segments windows\README.md, "iPhone USB tethering"); as soon as the Quest shows on
 #     adb over the hotspot the phone goes to the Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s; stops when
 #     the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to an
-#     AP on pcWifiWhitelist (5pmY, 3pKe; the Quest stays on that AP and reaches the PC there; routing is left to Windows).
+#     AP on wifiWhitelist (5pmY, 3pKe; the Quest stays on that AP and reaches the PC there; routing is left to Windows).
 #     Any other Wi-Fi or Ethernet does not stop it. Off: "hotspotScreen": false.
 #     Log "hotspot screen - no iPhone on USB - but Windows still lists the iPhone": the shortcut never reached the
 #     phone (pymobiledevice3 usbmux list is []). Usually the phone was locked (iOS blocks USB data until unlocked):

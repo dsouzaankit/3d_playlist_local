@@ -30,7 +30,7 @@
        on, Wi-Fi off).
 
   Also, only when this PC is on an iPhone Personal Hotspot (172.20.10.x) or an iPhone is on USB, and
-  the PC's Wi-Fi is not on a pcWifiWhitelist AP (5pmY, 3pKe): the "Hotspot Screen On" shortcut
+  the PC's Wi-Fi is not on a whitelisted AP (quest_tools' wifiWhitelist: 5pmY, 3pKe): the "Hotspot Screen On" shortcut
   (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over USB; Hotspot on, then its screen), so
   the Quest can find the hotspot; once the Quest shows on adb over it, the phone goes to the Home Screen (hotspotScreen=false: off).
 
@@ -83,14 +83,14 @@ if ($HotspotScreen) {
     try { $wait = [Math]::Max(0, [int](Get-PlaylistQuestSettings).hotspotScreenQuestWaitSec) } catch {}
     Write-QuestLog "Playlist session: hotspot screen - running $ps1 (Quest wait $wait s)."
     $p = Start-QuestHiddenProcess -Pwsh (Get-QuestPwshExe) -Script $ps1 -Arguments @('-NoWaitEnter', '-QuestWaitSec', "$wait")
-    # Postponed from the Wi-Fi step (Connect-PlaylistPcWifi.ps1): leave a Wi-Fi not on pcWifiWhitelist
+    # Postponed from the Wi-Fi step (Connect-PlaylistPcWifi.ps1): leave a Wi-Fi not on quest_tools' wifiWhitelist
     # only once the iPhone tether is up (172.20.10.x here). That proves Personal Hotspot really is on,
     # which the shortcut cannot (a carrier may block it): until then the PC keeps that Wi-Fi.
     $cfgHs = Get-PlaylistQuestSettings
     $leaveSsids = @()
     if ($cfgHs.pcWifiJoin -ne $false -and $cfgHs.pcWifiLeaveOther -ne $false) {
-        $allow = @(Get-PlaylistPcWifiWhitelist -Settings $cfgHs)
-        $leaveSsids = @(Get-PlaylistPcWifiConnectedSsids | Where-Object { -not (Test-PlaylistWifiWhitelisted -Name $_ -Whitelist $allow) })
+        $allow = @(Get-QuestWifiWhitelist)
+        $leaveSsids = @(Get-PlaylistPcWifiConnectedSsids | Where-Object { -not (Test-QuestWifiWhitelisted -Name $_ -Whitelist $allow) })
     }
     $tetherSeen = $false
     $checkTether = {
@@ -201,7 +201,7 @@ Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC
 #     USB; it turns Hotspot on, then opens its Settings screen; nothing when the Quest is already on adb
 #     over the hotspot), wait for the Quest, then Home. The screen is needed because, with no Wi-Fi
 #     client joined, iOS stops advertising the hotspot's Wi-Fi name soon after Hotspot turns on.
-#     Skipped while this PC's Wi-Fi is connected to an AP on pcWifiWhitelist ("5pmY", "3pKe"; joined by the
+#     Skipped while this PC's Wi-Fi is connected to an AP on quest_tools' wifiWhitelist ("5pmY", "3pKe"; joined by the
 #     Wi-Fi step before this): the Quest stays on that AP and reaches this PC there (internet may still go over the
 #     tether; routing is left to Windows). Any other Wi-Fi / Ethernet does not count.
 #     hotspotScreen=false turns it off.
@@ -213,7 +213,7 @@ if ($cfg.hotspotScreen -ne $false) {
         $usb = @(Get-PlaylistIphoneUsbDevices)
         if ($usb.Count) { $why = "iPhone on USB ($($usb[0])), Hotspot off" }
     }
-    $ap = if ($why) { @(Get-PlaylistPcWifiConnectedMatch -Match @(Get-PlaylistPcWifiWhitelist -Settings $cfg)) } else { @() }
+    $ap = if ($why) { @(Get-PlaylistPcWifiConnectedMatch -Match @(Get-QuestWifiWhitelist)) } else { @() }
     if (-not $why) {
         # Neither: nothing to do.
     } elseif ($ap.Count) {

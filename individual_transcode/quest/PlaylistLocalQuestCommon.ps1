@@ -45,8 +45,7 @@ $script:PlaylistQuestDefaults = [ordered]@{
     enterExitSec    = 180       # End session: seconds a workflow window gets after Enter (0 = never kill)
     hotspotScreen   = $true     # PC on the iPhone hotspot (172.20.10.x): run the "Hotspot Screen On" shortcut at start
     hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
-    pcWifiJoin      = $true     # workflow start: join a saved Wi-Fi on pcWifiWhitelist when one is in range
-    pcWifiWhitelist = @('5pmY', '3pKe') # router APs we trust (mDNS works, admin access): text in the saved profile name / SSID, preferred first (5 GHz first within one)
+    pcWifiJoin      = $true     # workflow start: join a saved Wi-Fi on quest_tools' wifiWhitelist when one is in range
     pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else back to the Wi-Fi it was on)
     pcWifiLeaveOther = $true    # no whitelisted AP joined: disconnect from any other Wi-Fi (Quest uses the iPhone hotspot)
 }
@@ -62,7 +61,6 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     hotspotScreen   = ''        # no older key
     hotspotScreenQuestWaitSec = ''
     pcWifiJoin      = ''
-    pcWifiWhitelist = ''
     pcWifiConnectWaitSec = ''
     pcWifiLeaveOther = ''
 }
@@ -180,20 +178,7 @@ function Get-PlaylistPcWifiConnectedSsids {
     return @($out)
 }
 
-# pcWifiWhitelist as a clean list (a single string is taken as one entry).
-function Get-PlaylistPcWifiWhitelist {
-    param($Settings = (Get-PlaylistQuestSettings))
-    return @(@($Settings.pcWifiWhitelist) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-}
-
-# $true when a profile name / SSID contains one of the whitelist entries.
-function Test-PlaylistWifiWhitelisted {
-    param([string] $Name, [string[]] $Whitelist)
-    if (-not $Name) { return $false }
-    return [bool]@($Whitelist | Where-Object { $_ -and $Name -like "*$_*" }).Count
-}
-
-# SSIDs this PC's Wi-Fi is connected to that are on -Match (pcWifiWhitelist), from netsh wlan show interfaces.
+# SSIDs this PC's Wi-Fi is connected to that are on -Match (quest_tools' wifiWhitelist, less wifiIgnore), from netsh wlan show interfaces.
 function Get-PlaylistPcWifiConnectedMatch {
     param([string[]] $Match)
     if (-not @($Match | Where-Object { $_ }).Count) { return @() }
@@ -203,7 +188,7 @@ function Get-PlaylistPcWifiConnectedMatch {
         if ($line -match '^\s+State\s*:\s*(.+)$') { $state = $Matches[1].Trim() }
         elseif ($line -match '^\s+SSID\s*:\s*(.+)$') {
             $ssid = $Matches[1].Trim()
-            if ($state -eq 'connected' -and (Test-PlaylistWifiWhitelisted -Name $ssid -Whitelist $Match)) { $out += $ssid }
+            if ($state -eq 'connected' -and (Test-QuestWifiWhitelisted -Name $ssid -Whitelist $Match)) { $out += $ssid }
         }
     }
     return @($out)

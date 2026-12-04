@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Workflow start: put this PC's Wi-Fi on a whitelisted router AP (pcWifiWhitelist: "5pmY", "3pKe").
+  Workflow start: put this PC's Wi-Fi on a whitelisted router AP (quest_tools' wifiWhitelist: "5pmY",
+  "3pKe"; less wifiIgnore, e.g. "ATT-WIFI-3pKe_2.4GHz").
 
   An entry matches a saved profile name / SSID that contains it (case ignored). Earlier entries are
   preferred, and within one entry the 5 GHz profile comes first.
@@ -26,7 +27,7 @@
       iPhone (rechecked every few seconds) hands over to the hotspot step. No keyboard: stays on it.
 
   Never fails the workflow (always exit 0). Only switches between saved profiles: no passwords.
-  Settings (playlist-quest.json): pcWifiJoin (true), pcWifiWhitelist (["5pmY", "3pKe"]), pcWifiConnectWaitSec (25),
+  Settings (playlist-quest.json): pcWifiJoin (true), pcWifiConnectWaitSec (25),
   pcWifiLeaveOther (true). -DryRun: scans and logs the decision, connects / disconnects nothing.
   Log: %TEMP%\loopsegments-quest-lantab.log ("Playlist Wi-Fi:" lines).
 #>
@@ -97,8 +98,8 @@ function Exit-NotJoined([string] $Why, [string] $Before) {
 try {
     $cfg = Get-PlaylistQuestSettings
     if ($cfg.pcWifiJoin -eq $false) { Write-PcWifi 'off (pcWifiJoin=false).'; exit 0 }
-    $allow = @(Get-PlaylistPcWifiWhitelist -Settings $cfg)
-    if (-not $allow.Count) { Write-PcWifi 'pcWifiWhitelist is empty - skipped.'; exit 0 }
+    $allow = @(Get-QuestWifiWhitelist)
+    if (-not $allow.Count) { Write-PcWifi 'wifiWhitelist (quest_tools) is empty - skipped.'; exit 0 }
     $match = $allow -join ' / '
     $waitSec = $script:PlaylistQuestDefaults.pcWifiConnectWaitSec
     try { $waitSec = [Math]::Max(5, [int]$cfg.pcWifiConnectWaitSec) } catch {}
@@ -108,11 +109,11 @@ try {
     . $lib
 
     $wifi = Get-LoopSegmentsWifiState
-    if (Test-PlaylistWifiWhitelisted -Name $wifi.Current -Whitelist $allow) {
+    if (Test-QuestWifiWhitelisted -Name $wifi.Current -Whitelist $allow) {
         Write-PcWifi "already on '$($wifi.Current)' ($((@(Get-PlaylistPcWifiAddresses)) -join ', '))."
         exit 0
     }
-    $saved = @($wifi.Profiles | Where-Object { Test-PlaylistWifiWhitelisted -Name $_ -Whitelist $allow })
+    $saved = @($wifi.Profiles | Where-Object { Test-QuestWifiWhitelisted -Name $_ -Whitelist $allow })
     # 5 GHz first: the 2.4 GHz twin is slower for the Quest's segment streams.
     # Whitelist order first (earlier entry = preferred), then 5 GHz first within one entry.
     $saved = @($saved | Sort-Object -Stable { $n = $_; @(0..($allow.Count - 1) | Where-Object { $n -like "*$($allow[$_])*" })[0] }, { $_ -notmatch '(?i)5\s*g' })
