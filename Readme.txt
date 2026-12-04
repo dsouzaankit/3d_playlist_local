@@ -323,6 +323,14 @@ Run sequence:
 #     (the .local lookup can stop working mid-run: DNS_PROBE_FINISHED_NXDOMAIN after a return from Virtual Desktop),
 #     it opens the page on the IPv4 and closes the name-origin tabs. Never while another app is in front.
 #     Most reliable static option: a DHCP reservation for this PC in the router (the IPv4 then never changes).
+#     Checked on Wi-Fi EDNA (2026-12-04): the headset never resolves <COMPUTERNAME>.local or <COMPUTERNAME> (adb shell
+#     ping: unknown host, 3 tries), so auto lands on the IPv4. The PC itself does see the headset over mDNS (dns-sd -B
+#     _adb-tls-connect._tcp), so the answers are lost on the way back: likely the router's multicast handling (IGMP
+#     snooping / multicast-to-unicast / client isolation). Not Clash Verge: same result with its TUN mode (Mihomo
+#     adapter, 198.18.0.1, which also shows up in the PC's own .local answers) switched off.
+#     Checked on Wi-Fi ATT-WIFI-5pmY_5GHz (2026-12-04, TUN mode on): the headset resolves <COMPUTERNAME>.local to
+#     this PC's LAN IPv4 (not 198.18.0.1) every try, and the bare name through the router's DNS (routerlogin.net).
+#     Test by hand: adb shell "ping -c 1 -W 3 <COMPUTERNAME>.local" (the check auto uses).
 #   Quit: every XR origin opened is registered in quest_tools' shared origin list (%TEMP%\quest-browser-origins.json,
 #     owner 3d_playlist_local-xr), so every Quest cleanup - this workflow's quit, End session, a running Loop Segments
 #     companion's quit, the after-quit helper - closes its tabs and deletes its history.
