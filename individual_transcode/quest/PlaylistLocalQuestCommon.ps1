@@ -140,18 +140,28 @@ function Get-PlaylistIphoneHotspotAddresses {
             ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
 }
 
-# This PC's addresses on a LAN other than the iPhone (physical Wi-Fi / Ethernet that is up, not the Apple
-# Mobile Device tether, not 172.20.10.x, not link-local): a Quest on that network reaches this PC there,
-# whichever interface Windows routes internet through, so it need not join the iPhone hotspot.
-function Get-PlaylistNonIphoneLanAddresses {
-    $ifs = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
-            Where-Object { $_.Status -eq 'Up' -and [string]$_.InterfaceDescription -notlike '*Apple Mobile Device*' } |
-            ForEach-Object { $_.ifIndex })
-    if (-not $ifs.Count) { return @() }
-    return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-            Where-Object { $ifs -contains $_.InterfaceIndex -and [string]$_.AddressState -eq 'Preferred' -and
-                $_.IPAddress -notlike '172.20.10.*' -and $_.IPAddress -notlike '169.254.*' } |
-            ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
+# An iPhone on this PC's USB (Apple USB composite device, VID 05AC / PID 12xx, present), whether or not
+# Personal Hotspot is on: names of the devices found.
+function Get-PlaylistIphoneUsbDevices {
+    return @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
+            Where-Object { [string]$_.InstanceId -like 'USB\VID_05AC&PID_12*' -and [string]$_.InstanceId -notlike '*&MI_*' } |
+            ForEach-Object { [string]$_.FriendlyName })
+}
+
+# SSIDs this PC's Wi-Fi is connected to that match -Match (pcWifiMatch, "5pmY"), from netsh wlan show interfaces.
+function Get-PlaylistPcWifiConnectedMatch {
+    param([string] $Match)
+    if (-not $Match) { return @() }
+    $out = @()
+    $state = ''
+    foreach ($line in @(netsh wlan show interfaces 2>$null)) {
+        if ($line -match '^\s+State\s*:\s*(.+)$') { $state = $Matches[1].Trim() }
+        elseif ($line -match '^\s+SSID\s*:\s*(.+)$') {
+            $ssid = $Matches[1].Trim()
+            if ($state -eq 'connected' -and $ssid -like "*$Match*") { $out += $ssid }
+        }
+    }
+    return @($out)
 }
 
 # This PC's usable IPv4 addresses on its Wi-Fi adapter (physical, 802.11, up; not link-local).

@@ -215,13 +215,15 @@ Run sequence:
 #     in range (scans up to 3 times; netsh, saved profiles only; no IPv4 within 25 s = back to the previous Wi-Fi; not in
 #     range = stays put). individual_transcode\quest\Connect-PlaylistPcWifi.ps1, using Loop Segments'
 #     windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
-#   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), the session
-#     also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments' windows\usb\Open-IphoneHotspotScreen.ps1, over
-#     USB; phone unlocked) so iOS advertises the hotspot again and the Quest can find it; as soon as the Quest shows on
+#   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), or an iPhone
+#     is on USB with Hotspot still off, the session also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments'
+#     windows\usb\Open-IphoneHotspotScreen.ps1, over USB; phone unlocked). The shortcut turns Hotspot on, then opens its
+#     Settings screen so iOS advertises the hotspot and the Quest can find it (only this shortcut is needed here;
+#     "Hotspot On" / "Hotspot Off" are the Loop Segments companion's); as soon as the Quest shows on
 #     adb over the hotspot the phone goes to the Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s; stops when
-#     the workflow ends). Nothing runs when the Quest is already on the hotspot, or when the PC is also on a Wi-Fi /
-#     Ethernet LAN other than the iPhone (the Quest stays on that LAN and reaches the PC there; internet routing is
-#     left to Windows). Off: "hotspotScreen": false.
+#     the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to the
+#     pcWifiMatch AP (5pmY; the Quest stays on that AP and reaches the PC there; internet routing is left to Windows).
+#     Any other Wi-Fi or Ethernet does not stop it. Off: "hotspotScreen": false.
 #   Details: individual_transcode\quest\README.md (workflow session, Session Control tile, End session, settings).
 #   Where things live: every playlist piece is in this repo, individual_transcode\quest\ (session start, End
 #     session, the Space / Enter key sender, its control page tiles PlaylistControlTiles.ps1, its settings

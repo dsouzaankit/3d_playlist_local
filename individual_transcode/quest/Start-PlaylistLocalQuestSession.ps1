@@ -29,9 +29,10 @@
        companion, whose own quit does it), Invoke-QuestHeadset.ps1 -Cleanup (tabs, history, sensor
        on, Wi-Fi off).
 
-  Also, only when this PC is on an iPhone Personal Hotspot (172.20.10.x): the "Hotspot Screen On"
-  shortcut (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over USB), so the Quest can find
-  the hotspot; once the Quest shows on adb over it, the phone goes to the Home Screen (hotspotScreen=false: off).
+  Also, only when this PC is on an iPhone Personal Hotspot (172.20.10.x) or an iPhone is on USB, and
+  the PC's Wi-Fi is not on the pcWifiMatch AP (5pmY): the "Hotspot Screen On" shortcut
+  (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over USB; Hotspot on, then its screen), so
+  the Quest can find the hotspot; once the Quest shows on adb over it, the phone goes to the Home Screen (hotspotScreen=false: off).
 
   Nothing opens on the PC; the workflow window prints a sign-in link to the page instead.
 
@@ -158,28 +159,34 @@ if (-not @(Get-PlaylistQuestCleanupHelpers).Count) {
 $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script (Join-Path $script:QuestToolsRepo 'Watch-QuestXrLock.ps1') -Arguments @('-ParentPid', "$WorkflowPid")
 Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC locks when the XR page enters VR / AR."
 
-# 1e. PC on the iPhone's Personal Hotspot (172.20.10.x): with no Wi-Fi client joined, iOS stops
-#     advertising the hotspot's Wi-Fi name soon after Hotspot turns on, so the Quest cannot find it.
-#     Run the "Hotspot Screen On" shortcut (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over
-#     USB; nothing when the Quest is already on adb over the hotspot), wait for the Quest, then Home.
-#     Only when the hotspot is the one network this PC can share with the Quest: with a Wi-Fi / Ethernet
-#     LAN other than the iPhone also up, the Quest stays on that LAN and reaches this PC there (internet
-#     may still go over the tether; routing is left to Windows). hotspotScreen=false turns it off.
+# 1e. PC on the iPhone's Personal Hotspot (172.20.10.x), or an iPhone on USB with Hotspot still off:
+#     run the "Hotspot Screen On" shortcut (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over
+#     USB; it turns Hotspot on, then opens its Settings screen; nothing when the Quest is already on adb
+#     over the hotspot), wait for the Quest, then Home. The screen is needed because, with no Wi-Fi
+#     client joined, iOS stops advertising the hotspot's Wi-Fi name soon after Hotspot turns on.
+#     Skipped while this PC's Wi-Fi is connected to the pcWifiMatch AP ("5pmY", joined by the Wi-Fi step
+#     before this): the Quest stays on that AP and reaches this PC there (internet may still go over the
+#     tether; routing is left to Windows). Any other Wi-Fi / Ethernet does not count.
+#     hotspotScreen=false turns it off.
 if ($cfg.hotspotScreen -ne $false) {
     $hs = @(Get-PlaylistIphoneHotspotAddresses)
-    $lan = @(Get-PlaylistNonIphoneLanAddresses)
-    if ($hs.Count -and $lan.Count) {
-        Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')) and on another LAN ($($lan -join ', ')) - no hotspot screen; the Quest reaches this PC on that LAN."
-    } elseif ($hs.Count) {
+    $usb = @()
+    if (-not $hs.Count) { $usb = @(Get-PlaylistIphoneUsbDevices) }
+    $why = if ($hs.Count) { "PC on the iPhone hotspot ($($hs -join ', '))" } elseif ($usb.Count) { "iPhone on USB ($($usb[0])), Hotspot off" } else { '' }
+    $ap = @()
+    if ($why) { $ap = @(Get-PlaylistPcWifiConnectedMatch -Match ([string]$cfg.pcWifiMatch).Trim()) }
+    if ($why -and $ap.Count) {
+        Write-QuestLog "Playlist session: $why, and on Wi-Fi $($ap -join ', ') - no hotspot screen; the Quest reaches this PC on that AP."
+    } elseif ($why) {
         $ps1 = Get-PlaylistHotspotScreenScript
         $running = @(Get-PlaylistShellProcesses -Like '*Open-IphoneHotspotScreen.ps1*')
         if (-not $ps1) {
-            Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')), but ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1 not found - hotspot screen skipped."
+            Write-QuestLog "Playlist session: $why, but ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1 not found - hotspot screen skipped."
         } elseif ($running.Count) {
             Write-QuestLog 'Playlist session: hotspot screen already running - not started again.'
         } else {
             $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script $PSCommandPath -Arguments @('-WorkflowPid', "$WorkflowPid", '-HotspotScreen')
-            Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')) - Hotspot Screen On shortcut (PID $($p.Id); keep the phone unlocked)."
+            Write-QuestLog "Playlist session: $why - Hotspot Screen On shortcut (PID $($p.Id); keep the phone unlocked)."
         }
     }
 }
