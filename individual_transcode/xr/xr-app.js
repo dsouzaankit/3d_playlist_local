@@ -283,6 +283,7 @@
     // Pause alone can leave Quest WebXR decoding / audio running under the overlay.
     // Suspend AV1 first, exit XR, then dispose GPU — never dispose while presenting.
     wantPlay = false;
+    replay.active = null;
     try { xrSuspendAv1Pipeline(); } catch (eSus) {}
     __xrDs.exiting = false;
     markPlayIntent("home");
@@ -485,6 +486,28 @@
     }
     index = ((i % playlist.length) + playlist.length) % playlist.length;
     var item = playlist[index];
+    replay.active = null;
+    if (!item.growing) noteRecent(item);
+    startItem(item, autoplay, false);
+  }
+  // Replay while waiting: the last two finished chunks this page played (their URLs name the version,
+  // and the server keeps a snapshot copy of each), replayed oldest first while the next slot is written.
+  var replay = { recent: [], active: null, turn: 0 };
+  function noteRecent(item) {
+    replay.recent = replay.recent.filter(function (e) { return e.url !== item.url; });
+    replay.recent.push(item);
+    if (replay.recent.length > 2) replay.recent.shift();
+  }
+  function startReplay() {
+    var list = replay.recent;
+    if (!list.length) return false;
+    var item = list[replay.turn++ % list.length];
+    replay.active = item;
+    try { xrLog("playback-replay", { name: item.name, of: list.length }); } catch (eL) {}
+    startItem(item, true, true);
+    return true;
+  }
+  function startItem(item, autoplay, isReplay) {
     wantPlay = !!autoplay;
     // New clip: soft reset in XR (keep last frame); hard reset only outside XR.
     try {
@@ -492,12 +515,13 @@
       else xrResetPlaybackPipeline();
     } catch (eReset) {}
     var proj = applyProjection(item);
-    loadedModifiedMs = item.modifiedMs || 0;
-    try { xrLog("loadIndex", { i: index, name: item.name, proj: proj, presenting: !!xrIsPresenting(), sawAv1Tex: !!__xrDs.sawAv1Tex }); } catch (eLog) {}
-    markPlayIntent("load");
+    if (!isReplay) loadedModifiedMs = item.modifiedMs || 0;
+    try { xrLog("loadIndex", { i: index, name: item.name, proj: proj, replay: !!isReplay, presenting: !!xrIsPresenting(), sawAv1Tex: !!__xrDs.sawAv1Tex }); } catch (eLog) {}
+    markPlayIntent(isReplay ? "replay" : "load");
     video.src = item.url;
     applyRate();
     setLabel(clipLabel(item, proj)
+      + (isReplay ? " · replay while the next segment is written" : "")
       + (item.stale ? " · previous run (looping until this run's first segment)" : ""));
     renderFileList();
     syncShaderToggles();
@@ -662,7 +686,13 @@
           loadIndex(indexOfName(curName) + 1, true);
           return;
         }
-        setLabel(p ? ("Waiting for " + leafName(p.item.name) + " to finish writing…") : "Waiting for the next segment…");
+        // Longer than a normal handover (~2 s): replay recent chunks instead of holding a frozen frame,
+        // the next one when a replay ends or fails; the new slot cuts in as soon as it is finished.
+        if (tries >= 3 && wantPlay && (!replay.active || video.ended) && startReplay()) {
+          setTimeout(step, 1000);
+          return;
+        }
+        if (!replay.active) setLabel(p ? ("Waiting for " + leafName(p.item.name) + " to finish writing…") : "Waiting for the next segment…");
         setTimeout(step, 1000);
       }).catch(function () {
         tries++;
@@ -992,8 +1022,9 @@
       ahead: bufferedAhead(),
       readyState: video.readyState,
       networkState: video.networkState,
-      name: (activePlaylist()[index] || {}).name
+      name: replay.active ? replay.active.name : (activePlaylist()[index] || {}).name
     };
+    if (replay.active) s.replay = true;
     for (var k in (extra || {})) s[k] = extra[k];
     return s;
   }
@@ -1107,6 +1138,13 @@
     var err = video.error;
     try { xrLog("media-error", { name: item && item.name, code: err && err.code, msg: err && err.message, streak: errorStreak + 1 }); } catch (eL) {}
     if (!video.getAttribute("src")) return;  // src removed on purpose (home / mode switch)
+    if (replay.active) {
+      // A replay that will not load (its copy was pruned: 410): drop it; the wait loop tries the other.
+      var dead = replay.active;
+      replay.recent = replay.recent.filter(function (e) { return e !== dead; });
+      replay.active = null;
+      return;
+    }
     if (wantPlay && playlist.length && ++errorStreak <= 3) {
       setLabel("Could not play " + leafName(item && item.name) + " — moving to the next segment…");
       advanceLive();

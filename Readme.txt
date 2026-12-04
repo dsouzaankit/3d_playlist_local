@@ -269,7 +269,7 @@ Run sequence:
 #     playback-*, stall-advance and media-error lines into playlist-xr-server.log ("XR page:"), so they outlive the
 #     run (the debug ring is memory only). Many nudges with ahead: 0 = Wi-Fi headroom: lower the segment bitrate cap.
 #     Every play / pause is logged with what did it (playback-play / playback-pause, source: left|right pinch,
-#     left|right trigger, tap, button, load, launch, nudge, auto-resume, home, ended, exit-vr, native-controls, or
+#     left|right trigger, tap, button, load, replay, launch, nudge, auto-resume, home, ended, exit-vr, native-controls, or
 #     external = Quest / the browser). A pause the page did not ask for (wantPlay still true) is played again after
 #     2 s, up to 3 tries 2 s apart (playback-auto-resume / -failed); a pause by pinch, tap or button is left alone.
 #     Loop Segments' own page has the same nudge. "Still being written" comes from os.stat:
@@ -291,6 +291,10 @@ Run sequence:
 #     First run: Windows Firewall asks to allow python.exe - allow it on private networks or the headset cannot connect.
 #   Page: playlists Hybrid / Fisheye / Flat = those folders, oldest segment first; Launch starts on the newest finished
 #     segment, and at each end it plays the next one written after it (waits while that slot is still being muxed).
+#     A wait longer than ~2 s (a short hybrid pass-2 chunk ends before the next round is written) replays the last
+#     two finished chunks it played, oldest first, from their server snapshot copies (playback-replay, source
+#     replay, label "replay while the next segment is written"); the new slot cuts in as soon as it is finished.
+#     A replay whose copy is gone (410) is dropped. Before this the headset held a frozen frame for up to ~20 s.
 #     Leftovers of an earlier run: a slot older than its folder's running workflow (registeredUtc in
 #     %TEMP%\loopsegments-playlist-session.json, name = folder) is listed with stale=true. Until this run has a finished
 #     slot the playlist is just those, looped back-to-back (label "previous run"); then the next clip end switches to
