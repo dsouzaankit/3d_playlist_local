@@ -164,6 +164,14 @@ Run sequence:
 # Enter: stop prepare shell + ffmpeg tree (fisheye batch), orchestrator child (flat queue), or Explorer
 #   context-menu transcode/prepare (-ContextMenu / -AllowEnterCancel); exit 130 / batch cancel.
 # Deadline: -BatchTimeoutSec / -WorkflowTimeoutSec / -WorkflowDeadlineUtc still tick while export is paused (exit 124).
+# Start paused (hybrid batch, fisheye batch, flat orchestrator): after the Quest session starts and before the first
+#   clip, the control window waits: "Batch paused at start - press Space to begin (Enter cancels)" ("Orchestrator ..."
+#   for the flat queue). Space starts the run; Enter cancels it (normal cancel path); keys typed before the prompt do
+#   not count. The Quest control page's Space / End session tiles reach it too. The deadline ticks while it waits (past
+#   it = the run ends timed out). Skipped with -DryRun, with no interactive keyboard (input redirected), or with
+#   $env:PLAYLIST_START_PAUSED = '0'. Wait-WorkflowStartResume in individual_transcode\Invoke-LeafFfmpegControl.ps1.
+#   Send-PlaylistLocalSpaceKey.ps1 (the tiles' key sender) presses the key in EVERY 3d_playlist_local window it finds,
+#   not only the -ProcessId ones: with two workflows open, a tile press reaches both.
 # Messages: [leaf-export] Paused/Resumed N DLNA export ffmpeg process(es)...
 #
 # Quest headset (optional; needs quest_tools): hybrid / fisheye batch and the flat orchestrator call

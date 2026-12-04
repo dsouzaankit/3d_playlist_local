@@ -1196,6 +1196,10 @@ try {
     }
     Write-Host "Batch control window pid=$PID - Space=pause/resume leaf export; Enter=cancel clip/batch."
     Write-Host ''
+    # Start paused: nothing runs until Space (Enter cancels). PLAYLIST_START_PAUSED=0 skips.
+    if (-not $DryRun -and (Get-Command Wait-WorkflowStartResume -ErrorAction SilentlyContinue)) {
+        if (Wait-WorkflowStartResume -DeadlineUtc $batchDeadlineUtc -Label 'Batch') { $batchCancelled = $true }
+    }
 
     # DPL gate: start clip + playtime (30s backoff). First batch clip only: pass-1 mezzanine -ss from DPL;
     # pass-2 chase starts at mezzanine t=0 (mezzanine already begins at the PotPlayer position).

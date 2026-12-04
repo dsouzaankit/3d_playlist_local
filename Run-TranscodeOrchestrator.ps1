@@ -1753,6 +1753,10 @@ $cancelled = $false
 $timedOutByLimit = $false
 $clipOrdinal = 0
 $emptyTailStreak = 0
+# Start paused: nothing runs until Space (Enter cancels). PLAYLIST_START_PAUSED=0 skips.
+if (-not $DryRun -and (Get-Command Wait-WorkflowStartResume -ErrorAction SilentlyContinue)) {
+    if (Wait-WorkflowStartResume -DeadlineUtc $orchestratorDeadlineUtc -Label 'Orchestrator') { $cancelled = $true }
+}
 
 while (-not $cancelled) {
     if (Stop-OrchestratorForBatchDeadline -DeadlineUtc $orchestratorDeadlineUtc `

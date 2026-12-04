@@ -2091,6 +2091,60 @@ function Invoke-TranscodeConsoleKeyPoll {
     return $false
 }
 
+function Wait-WorkflowStartResume {
+    # Workflow start: wait (paused) for Space before the first clip. Enter cancels the workflow
+    # (returns $true); Space resumes (returns $false). The Quest control page's Space / End session
+    # tiles reach this too (they write the key into this console). Skipped (returns $false) with
+    # $env:PLAYLIST_START_PAUSED = '0', or when this console has no keyboard input (redirected / not
+    # interactive). -DeadlineUtc: stop waiting once it passes (the caller's deadline check then ends
+    # the run).
+    param(
+        [object] $DeadlineUtc = $null,
+        [string] $Label = 'Workflow'
+    )
+    if ($env:PLAYLIST_START_PAUSED -eq '0') { return $false }
+    try { if ([Console]::IsInputRedirected) { return $false } } catch { return $false }
+    if (-not [Environment]::UserInteractive) { return $false }
+    $deadline = $null
+    if ($DeadlineUtc -is [datetime]) { $deadline = ([datetime]$DeadlineUtc).ToUniversalTime() }
+    # Keys typed before the prompt (e.g. while the window was starting) do not count.
+    try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { }
+    Write-Host ''
+    Write-Host "$Label paused at start - press Space to begin (Enter cancels). PLAYLIST_START_PAUSED=0 skips this." -ForegroundColor Yellow
+    $since = [datetime]::UtcNow
+    while ($true) {
+        if ($null -ne $deadline -and [datetime]::UtcNow -ge $deadline) {
+            Write-Host "$Label start pause: deadline reached." -ForegroundColor Yellow
+            return $false
+        }
+        $k = $null
+        try {
+            if ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+                if ($key.Key -eq [ConsoleKey]::Spacebar) { $k = 'Space' }
+                elseif ($key.Key -eq [ConsoleKey]::Enter) { $k = 'Enter' }
+            }
+        } catch {
+            try {
+                if ($Host.UI.RawUI.KeyAvailable) {
+                    $key = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+                    if ($key.VirtualKeyCode -eq 32) { $k = 'Space' }
+                    elseif ($key.VirtualKeyCode -eq 13) { $k = 'Enter' }
+                }
+            } catch { }
+        }
+        if ($k -eq 'Space') {
+            Write-Host ("{0} resumed (Space) after {1:N0} s." -f $Label, ([datetime]::UtcNow - $since).TotalSeconds) -ForegroundColor Green
+            return $false
+        }
+        if ($k -eq 'Enter') {
+            Write-Host "$Label cancelled at the start pause (Enter)." -ForegroundColor Yellow
+            return $true
+        }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
 function Wait-SleepOrEnter {
     param([int] $Seconds = 5)
     $deadline = [datetime]::UtcNow.AddSeconds([Math]::Max(0, $Seconds))
