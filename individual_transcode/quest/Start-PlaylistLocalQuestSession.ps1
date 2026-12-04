@@ -32,7 +32,7 @@
   Also, only when this PC is on an iPhone Personal Hotspot (172.20.10.x) or an iPhone is on USB, and
   the PC's Wi-Fi is not on a whitelisted AP (quest_tools' wifiWhitelist: 5pmY, 3pKe): the "Hotspot Screen On" shortcut
   (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over USB; Hotspot on, then its screen), so
-  the Quest can find the hotspot; once the Quest shows on adb over it, the phone goes to the Home Screen (hotspotScreen=false: off).
+  the Quest can find the hotspot; once the Quest shows on adb over it (or this PC's Wi-Fi joins it), the phone goes to the Home Screen (hotspotScreen=false: off).
 
   Nothing opens on the PC; the workflow window prints a sign-in link to the page instead.
 
@@ -119,7 +119,7 @@ if ($HotspotScreen) {
         $was = if ($before) { "was '$before'" } else { 'was not connected' }
         Write-QuestLog "Playlist session: PC Wi-Fi on the iPhone hotspot '$j' ($((@(Get-PlaylistPcWifiAddresses)) -join ', '); $was)."
     }
-    # The script sends the phone Home as soon as the Quest shows on adb over the hotspot. Stopped when
+    # The script sends the phone Home as soon as the Quest shows on adb over the hotspot, or this PC's Wi-Fi joins it. Stopped when
     # the workflow ends first, or past shortcut step (60 s) + Quest wait + Home / old-build relaunch (180 s).
     $until = (Get-Date).AddSeconds($wait + 300)
     $gone = $false

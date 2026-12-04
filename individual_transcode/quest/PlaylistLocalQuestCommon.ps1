@@ -44,7 +44,7 @@ $script:PlaylistQuestDefaults = [ordered]@{
     historyOrigins  = @()       # extra origins the cleanup deletes ({pc} = this PC's address)
     enterExitSec    = 180       # End session: seconds a workflow window gets after Enter (0 = never kill)
     hotspotScreen   = $true     # PC on the iPhone hotspot (172.20.10.x): run the "Hotspot Screen On" shortcut at start
-    hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
+    hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it (or this PC's Wi-Fi) joins
     pcWifiJoin      = $true     # workflow start: join a saved Wi-Fi on quest_tools' wifiWhitelist when one is in range
     pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else treated as not joined)
     pcWifiLeaveOther = $true    # no whitelisted AP joined: move the PC's Wi-Fi onto the iPhone hotspot (Quest uses it too)
