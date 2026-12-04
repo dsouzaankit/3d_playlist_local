@@ -84,6 +84,12 @@ try {
         Write-Host 'Quest session: off (session=false).'
         return
     }
+    # PC Wi-Fi first (preferred AP, pcWifiMatch "5pmY", when in range), in this window and waited for
+    # (about 15 s scan + up to pcWifiConnectWaitSec), so the session's network checks see where it ends up.
+    $wifiScript = Join-Path $PSScriptRoot 'quest\Connect-PlaylistPcWifi.ps1'
+    if (Test-Path -LiteralPath $wifiScript -PathType Leaf) {
+        try { & $pwsh -NoProfile -NoLogo -NonInteractive -ExecutionPolicy Bypass -File $wifiScript } catch { Write-Host "Playlist Wi-Fi: $($_.Exception.Message)" }
+    }
     # Invoke-LeafFfmpegControl.ps1 quit cleanup closes the XR page first (this process only).
     $env:PLAYLIST_QUEST_SESSION_PID = [string]$WorkflowPid
     Remove-Item Env:PLAYLIST_QUEST_XR_CLOSED -ErrorAction SilentlyContinue

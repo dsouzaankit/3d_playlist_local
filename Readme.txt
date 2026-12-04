@@ -199,6 +199,10 @@ Run sequence:
 #   A new workflow start stops any such helper first (log: "stopped the last quit's history helper"), so it cannot
 #   close the new run's control page / Quest Browser or switch Wi-Fi off mid-run; the new run's quit cleans instead.
 #   Off: $env:PLAYLIST_QUEST_SESSION='0', or "session": false in individual_transcode\quest\playlist-quest.json.
+#   PC Wi-Fi: first, the workflow window joins the saved Wi-Fi matching pcWifiMatch ("5pmY", 5 GHz first) when it is
+#     in range (scans up to 3 times; netsh, saved profiles only; no IPv4 within 25 s = back to the previous Wi-Fi; not in
+#     range = stays put). individual_transcode\quest\Connect-PlaylistPcWifi.ps1, using Loop Segments'
+#     windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
 #   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), the session
 #     also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments' windows\usb\Open-IphoneHotspotScreen.ps1, over
 #     USB; phone unlocked) so iOS advertises the hotspot again and the Quest can find it; as soon as the Quest shows on
@@ -213,7 +217,7 @@ Run sequence:
 #     The Quest control page itself is one shared page hosted by quest_tools (QuestControlHost.ps1, port 18766):
 #     this repo adds its Session Control tile while a workflow runs, the Loop Segments companion adds its SKYBOX /
 #     phone LAN tiles while it runs, one page and one Quest tab either way. The Loop Segments repo is not needed (except
-#     for the iPhone hotspot step above);
+#     for the PC Wi-Fi and iPhone hotspot steps above);
 #     its older loop-segments-windows.json questPlaylist* keys are still read when playlist-quest.json lacks a key.
 #   Generic headset layer (adb, finding the headset, proximity sensor, keep-awake, Wi-Fi off, Quest Browser
 #   DevTools, the control page host, the end-of-session cleanup, SKYBOX database): the quest_tools repo, P:\all_scripts\quest_tools ($env:QUEST_TOOLS_REPO, else <scripts root>\quest_tools,

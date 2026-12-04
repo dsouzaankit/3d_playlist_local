@@ -45,6 +45,9 @@ $script:PlaylistQuestDefaults = [ordered]@{
     enterExitSec    = 180       # End session: seconds a workflow window gets after Enter (0 = never kill)
     hotspotScreen   = $true     # PC on the iPhone hotspot (172.20.10.x): run the "Hotspot Screen On" shortcut at start
     hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
+    pcWifiJoin      = $true     # workflow start: join the saved Wi-Fi matching pcWifiMatch when it is in range
+    pcWifiMatch     = '5pmY'    # wildcard text in that saved profile's name (5 GHz one first)
+    pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else back to the Wi-Fi it was on)
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
     session         = 'questPlaylistSession'
@@ -57,6 +60,9 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     enterExitSec    = 'questPlaylistEnterExitSec'
     hotspotScreen   = ''        # no older key
     hotspotScreenQuestWaitSec = ''
+    pcWifiJoin      = ''
+    pcWifiMatch     = ''
+    pcWifiConnectWaitSec = ''
 }
 
 function Get-PlaylistQuestSettings {
@@ -146,6 +152,25 @@ function Get-PlaylistNonIphoneLanAddresses {
             Where-Object { $ifs -contains $_.InterfaceIndex -and [string]$_.AddressState -eq 'Preferred' -and
                 $_.IPAddress -notlike '172.20.10.*' -and $_.IPAddress -notlike '169.254.*' } |
             ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
+}
+
+# This PC's usable IPv4 addresses on its Wi-Fi adapter (physical, 802.11, up; not link-local).
+function Get-PlaylistPcWifiAddresses {
+    $ifs = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
+            Where-Object { $_.Status -eq 'Up' -and [string]$_.MediaType -like '*802.11*' } | ForEach-Object { $_.ifIndex })
+    if (-not $ifs.Count) { return @() }
+    return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $ifs -contains $_.InterfaceIndex -and [string]$_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254.*' } |
+            ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
+}
+
+# ios_3d_loop_segments\windows\lib\Get-LoopSegmentsWifi.ps1 (netsh + WlanScan helpers; self-contained).
+function Get-PlaylistLoopSegmentsWifiLib {
+    $legacy = Get-QuestLegacySettingsPath
+    if (-not $legacy) { return $null }
+    $p = Join-Path (Split-Path -Parent $legacy) 'lib\Get-LoopSegmentsWifi.ps1'
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    return $null
 }
 
 # ios_3d_loop_segments\windows\usb\Open-IphoneHotspotScreen.ps1 (next to the older shared settings file).

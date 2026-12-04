@@ -8,5 +8,8 @@
   "historyOrigins": [],
   "enterExitSec": 180,
   "hotspotScreen": true,
-  "hotspotScreenQuestWaitSec": 600
+  "hotspotScreenQuestWaitSec": 600,
+  "pcWifiJoin": true,
+  "pcWifiMatch": "5pmY",
+  "pcWifiConnectWaitSec": 25
 }
