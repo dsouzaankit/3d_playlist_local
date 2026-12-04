@@ -83,34 +83,48 @@ if ($HotspotScreen) {
     try { $wait = [Math]::Max(0, [int](Get-PlaylistQuestSettings).hotspotScreenQuestWaitSec) } catch {}
     Write-QuestLog "Playlist session: hotspot screen - running $ps1 (Quest wait $wait s)."
     $p = Start-QuestHiddenProcess -Pwsh (Get-QuestPwshExe) -Script $ps1 -Arguments @('-NoWaitEnter', '-QuestWaitSec', "$wait")
-    # Postponed from the Wi-Fi step (Connect-PlaylistPcWifi.ps1): leave a Wi-Fi not on quest_tools' wifiWhitelist
-    # only once the iPhone tether is up (172.20.10.x here). That proves Personal Hotspot really is on,
-    # which the shortcut cannot (a carrier may block it): until then the PC keeps that Wi-Fi.
+    # Postponed from the Wi-Fi step (Connect-PlaylistPcWifi.ps1): move this PC's Wi-Fi onto the iPhone
+    # hotspot (its saved profile; Connect-PlaylistPcWifiToIphone) once that SSID is in range. That proves
+    # Personal Hotspot really is on, which the shortcut cannot (a carrier may block it): until then the PC
+    # keeps the Wi-Fi it is on. Not on a whitelisted AP (step 1e skips this mode there).
     $cfgHs = Get-PlaylistQuestSettings
-    $leaveSsids = @()
+    $joinWifi = $false
+    $phoneWifi = ''
+    $before = ''
+    $iphoneNames = @()
     if ($cfgHs.pcWifiJoin -ne $false -and $cfgHs.pcWifiLeaveOther -ne $false) {
-        $leaveSsids = @(Get-PlaylistPcWifiConnectedSsids | Where-Object { -not (Test-QuestWifiWhitelisted -Name $_) })
+        $lib = Get-PlaylistLoopSegmentsWifiLib
+        if (-not $lib) {
+            Write-QuestLog 'Playlist session: ios_3d_loop_segments windows\lib\Get-LoopSegmentsWifi.ps1 not found - the PC Wi-Fi stays as it is.'
+        } else {
+            . $lib
+            $iphoneNames = @(Get-PlaylistIphoneUsbmuxDevices)
+            $w = Get-LoopSegmentsWifiState
+            $before = [string]$w.Current
+            if (@(Get-PlaylistIphoneWifiProfiles -Profiles $w.Profiles -DeviceNames $iphoneNames).Count) { $joinWifi = $true }
+            else {
+                $who = if ($iphoneNames.Count) { $iphoneNames -join ', ' } else { "name containing '$($cfgHs.pcWifiIphoneHotspot)'" }
+                Write-QuestLog "Playlist session: no saved Wi-Fi profile for the iPhone hotspot ($who) - join it once by hand so the PC can switch to it; the PC Wi-Fi stays as it is."
+            }
+        }
     }
-    $tetherSeen = $false
-    $checkTether = {
-        if ($script:tetherSeen -or -not $leaveSsids.Count) { return }
-        $t = @(Get-PlaylistIphoneHotspotAddresses)
-        if (-not $t.Count) { return }
-        $script:tetherSeen = $true
-        $still = @(Get-PlaylistPcWifiConnectedSsids | Where-Object { $leaveSsids -contains $_ })
-        if (-not $still.Count) { return }
-        $o = ((netsh wlan disconnect 2>&1) -join ' ').Trim()
-        Start-Sleep -Seconds 3
-        $now = @(Get-PlaylistPcWifiConnectedSsids)
-        $how = if ($now.Count) { "still on '$($now -join ', ')' ($o)" } else { 'Wi-Fi disconnected' }
-        Write-QuestLog "Playlist session: iPhone tether up ($($t -join ', ')) - leaving Wi-Fi '$($still -join ', ')': $how."
+    $nextJoin = Get-Date
+    $checkWifi = {
+        if (-not $joinWifi -or $script:phoneWifi -or (Get-Date) -lt $script:nextJoin) { return }
+        $script:nextJoin = (Get-Date).AddSeconds(6)
+        $j = Connect-PlaylistPcWifiToIphone -DeviceNames $iphoneNames
+        if (-not $j) { return }
+        $script:phoneWifi = $j
+        if ($j -eq $before) { return }
+        $was = if ($before) { "was '$before'" } else { 'was not connected' }
+        Write-QuestLog "Playlist session: PC Wi-Fi on the iPhone hotspot '$j' ($((@(Get-PlaylistPcWifiAddresses)) -join ', '); $was)."
     }
     # The script sends the phone Home as soon as the Quest shows on adb over the hotspot. Stopped when
     # the workflow ends first, or past shortcut step (60 s) + Quest wait + Home / old-build relaunch (180 s).
     $until = (Get-Date).AddSeconds($wait + 300)
     $gone = $false
     while (-not $p.WaitForExit(3000)) {
-        . $checkTether
+        . $checkWifi
         if (-not (Get-Process -Id $WorkflowPid -ErrorAction SilentlyContinue)) { $gone = $true }
         if ($gone -or (Get-Date) -gt $until) { try { $p.Kill($true) } catch {}; break }
     }
@@ -120,11 +134,12 @@ if ($HotspotScreen) {
            5 = 'Quest stayed on another Wi-Fi - pick the iPhone in its Wi-Fi list' }[$p.ExitCode] }
     if (-not $res) { $res = "exit $($p.ExitCode)" }
     if (-not $gone) {
-        # The shortcut may have just ended with the tether coming up: one last look (Home is ~10 s).
-        for ($i = 0; $i -lt 5 -and -not $tetherSeen; $i++) { . $checkTether; if (-not $tetherSeen) { Start-Sleep -Seconds 2 } }
+        # The shortcut may have just ended with the hotspot coming up: one last try (Home is ~10 s).
+        for ($i = 0; $i -lt 2 -and $joinWifi -and -not $phoneWifi; $i++) { $nextJoin = Get-Date; . $checkWifi }
     }
-    if ($leaveSsids.Count -and -not $tetherSeen) {
-        $res += " - iPhone tether never came up (Hotspot blocked by the carrier, or off): staying on Wi-Fi '$($leaveSsids -join ', ')'"
+    if ($joinWifi -and -not $phoneWifi) {
+        $stay = if ($before) { "staying on Wi-Fi '$before'" } else { 'Wi-Fi left disconnected' }
+        $res += " - the iPhone hotspot's Wi-Fi never came into range (Hotspot blocked by the carrier, or off): $stay"
     }
     # 'No iPhone on USB' while Windows still lists the iPhone: Apple's USB service (usbmux) cannot reach
     # it. Seen: a locked phone (iOS blocks USB data until it is unlocked). The script's own hint went to
@@ -200,6 +215,8 @@ Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC
 #     USB; it turns Hotspot on, then opens its Settings screen; nothing when the Quest is already on adb
 #     over the hotspot), wait for the Quest, then Home. The screen is needed because, with no Wi-Fi
 #     client joined, iOS stops advertising the hotspot's Wi-Fi name soon after Hotspot turns on.
+#     Meanwhile this PC's Wi-Fi joins the hotspot (its saved profile) once its name is in range, not the
+#     USB tether (pcWifiLeaveOther=false: the PC Wi-Fi stays as it is).
 #     Skipped while this PC's Wi-Fi is connected to an AP on quest_tools' wifiWhitelist ("5pmY", "3pKe"; joined by the
 #     Wi-Fi step before this): the Quest stays on that AP and reaches this PC there (internet may still go over the
 #     tether; routing is left to Windows). Any other Wi-Fi / Ethernet does not count.

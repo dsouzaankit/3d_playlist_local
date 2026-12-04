@@ -15,20 +15,23 @@
       -ScanTries times a few seconds apart, until a saved matching profile is in range (5 GHz first).
    3. netsh wlan connect, rescanning when netsh refuses (not in the scan cache), and wait up to
       pcWifiConnectWaitSec for a usable IPv4 on the Wi-Fi adapter.
-   4. Not joined (none in range, no saved profile, or no IPv4 in time): the PC's Wi-Fi is disconnected
-      from whatever other network it is on (pcWifiLeaveOther, default true): an unknown router may
-      block mDNS / client-to-client traffic, so the Quest uses the iPhone hotspot instead (the
-      session's hotspot step runs next). Ethernet is not touched. pcWifiLeaveOther=false: back to /
-      stay on the Wi-Fi the PC was on, as before.
-      When the iPhone answers over USB (pymobiledevice3 usbmux list, or the tether is already up), not
-      here: the session's hotspot step disconnects once the tether is up (172.20.10.x on this PC), so a
-      carrier that blocks Personal Hotspot leaves the PC on that Wi-Fi. Otherwise (no iPhone, locked,
-      untrusted, stuck USB service) the window waits: Enter disconnects now; unlocking / plugging in the
-      iPhone (rechecked every few seconds) hands over to the hotspot step. No keyboard: stays on it.
+   4. Not joined (none in range, no saved profile, or no IPv4 in time): the PC's Wi-Fi moves onto the
+      iPhone hotspot (pcWifiLeaveOther, default true): an unknown router may block mDNS / client-to-
+      client traffic, so the Quest uses the iPhone hotspot instead (the session's hotspot step runs
+      next). The PC joins the hotspot's Wi-Fi (its saved profile: named like the iPhone, else containing
+      pcWifiIphoneHotspot, 'iPhone'), not the USB tether. Ethernet is not touched.
+      pcWifiLeaveOther=false: back to / stay on the Wi-Fi the PC was on, as before.
+      Hotspot already in range: joined here. Else, when the iPhone answers over USB (pymobiledevice3
+      usbmux list, or this PC already has a 172.20.10.x address), not here: the session's hotspot step
+      turns Hotspot on and joins its Wi-Fi once it is in range, so a carrier that blocks Personal
+      Hotspot leaves the PC on the Wi-Fi it is on. Otherwise (no iPhone, locked, untrusted, stuck USB
+      service) the window waits: Enter disconnects now; unlocking / plugging in the iPhone (rechecked
+      every few seconds) hands over to the hotspot step, and the hotspot coming into range (Hotspot
+      turned on by hand) is joined. No keyboard: stays on it.
 
   Never fails the workflow (always exit 0). Only switches between saved profiles: no passwords.
   Settings (playlist-quest.json): pcWifiJoin (true), pcWifiConnectWaitSec (25),
-  pcWifiLeaveOther (true). -DryRun: scans and logs the decision, connects / disconnects nothing.
+  pcWifiLeaveOther (true), pcWifiIphoneHotspot ('iPhone'). -DryRun: scans and logs the decision, connects / disconnects nothing.
   Log: %TEMP%\loopsegments-quest-lantab.log ("Playlist Wi-Fi:" lines).
 #>
 [CmdletBinding()]
@@ -47,12 +50,23 @@ function Write-PcWifi([string] $Message) { Write-QuestLog "Playlist Wi-Fi: $Mess
 # No whitelisted AP joined: leave any other Wi-Fi (pcWifiLeaveOther), else stay on / go back to $Before.
 function Exit-NotJoined([string] $Why, [string] $Before) {
     $dry = if ($DryRun) { ' (dry run: nothing changed)' } else { '' }
-    if (-not $Before) { Write-PcWifi "$Why - Wi-Fi not connected; left so.$dry"; exit 0 }
-    if ($cfg.pcWifiLeaveOther -eq $false) {
+    if ($Before -and $cfg.pcWifiLeaveOther -eq $false) {
         Write-PcWifi "$Why - staying on '$Before' (pcWifiLeaveOther=false).$dry"
         if (-not $DryRun -and (Get-LoopSegmentsWifiState).Current -ne $Before) { [void](Invoke-LoopSegmentsNetsh wlan connect "name=$Before") }
         exit 0
     }
+    # The hotspot's Wi-Fi already in range (Hotspot on): join it now.
+    if ($DryRun) {
+        Write-PcWifi "dry run: would join the iPhone hotspot's Wi-Fi if in range (profiles: $((@(Get-PlaylistIphoneWifiProfiles -Profiles (Get-LoopSegmentsWifiState).Profiles)) -join ', '))."
+    } else {
+        $j = Connect-PlaylistPcWifiToIphone
+        if ($j) {
+            $was = if ($Before -and $Before -ne $j) { " (was '$Before')" } else { '' }
+            Write-PcWifi "$Why - PC on the iPhone hotspot '$j' ($((@(Get-PlaylistPcWifiAddresses)) -join ', '))$was."
+            exit 0
+        }
+    }
+    if (-not $Before) { Write-PcWifi "$Why - Wi-Fi not connected; left so (the session's hotspot step joins the iPhone hotspot once it is on).$dry"; exit 0 }
     # Leaving the Wi-Fi is only safe when the iPhone can bring the hotspot up: else ask first.
     $phone = @(Get-PlaylistIphoneHotspotAddresses)
     if (-not $phone.Count) { $phone = @(Get-PlaylistIphoneUsbmuxDevices) }
@@ -65,8 +79,9 @@ function Exit-NotJoined([string] $Why, [string] $Before) {
         try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch {}
         Write-Host ''
         Write-Host "No whitelisted Wi-Fi ($($allow -join ', ')) joined and no iPhone answers over USB: leaving '$Before' would leave this PC and the Quest with no shared network." -ForegroundColor Yellow
-        Write-Host "Unlock / plug in the iPhone (tap Trust if it asks) to carry on by itself, or press Enter to disconnect from '$Before' anyway." -ForegroundColor Yellow
+        Write-Host "Unlock / plug in the iPhone (tap Trust if it asks) or turn its Hotspot on to carry on by itself, or press Enter to disconnect from '$Before' anyway." -ForegroundColor Yellow
         $next = (Get-Date).AddSeconds(5)
+        $nextWifi = (Get-Date).AddSeconds(15)
         while ($true) {
             $enter = $false
             try {
@@ -76,15 +91,20 @@ function Exit-NotJoined([string] $Why, [string] $Before) {
             if ((Get-Date) -ge $next) {
                 $phone = @(Get-PlaylistIphoneUsbmuxDevices)
                 if ($phone.Count) {
-                    Write-PcWifi "iPhone now answers over USB ($($phone -join ', ')) - staying on '$Before' until the hotspot step has the iPhone tether up."
+                    Write-PcWifi "iPhone now answers over USB ($($phone -join ', ')) - staying on '$Before' until the hotspot step has the iPhone hotspot's Wi-Fi in range."
                     exit 0
                 }
                 $next = (Get-Date).AddSeconds(5)
             }
+            if ((Get-Date) -ge $nextWifi) {
+                $j = Connect-PlaylistPcWifiToIphone
+                if ($j) { Write-PcWifi "iPhone hotspot in range - PC on '$j' ($((@(Get-PlaylistPcWifiAddresses)) -join ', '); was '$Before')."; exit 0 }
+                $nextWifi = (Get-Date).AddSeconds(15)
+            }
             Start-Sleep -Milliseconds 200
         }
     } else {
-        Write-PcWifi "$Why; iPhone answers ($($phone -join ', ')) - staying on '$Before' until the hotspot step has the iPhone tether up (then it disconnects; a carrier that blocks Hotspot leaves it on).$dry"
+        Write-PcWifi "$Why; iPhone answers ($($phone -join ', ')) - staying on '$Before' until the hotspot step has the iPhone hotspot's Wi-Fi in range (then the PC joins it; a carrier that blocks Hotspot leaves it on '$Before').$dry"
         exit 0
     }
     $out = (Invoke-LoopSegmentsNetsh wlan disconnect) -join ' '

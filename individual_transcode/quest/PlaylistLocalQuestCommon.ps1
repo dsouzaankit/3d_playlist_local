@@ -47,7 +47,8 @@ $script:PlaylistQuestDefaults = [ordered]@{
     hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
     pcWifiJoin      = $true     # workflow start: join a saved Wi-Fi on quest_tools' wifiWhitelist when one is in range
     pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else treated as not joined)
-    pcWifiLeaveOther = $true    # no whitelisted AP joined: disconnect from any other Wi-Fi (Quest uses the iPhone hotspot)
+    pcWifiLeaveOther = $true    # no whitelisted AP joined: move the PC's Wi-Fi onto the iPhone hotspot (Quest uses it too)
+    pcWifiIphoneHotspot = 'iPhone' # the iPhone hotspot's saved Wi-Fi profile when no iPhone is on USB: name contains this
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
     session         = 'questPlaylistSession'
@@ -63,6 +64,7 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     pcWifiJoin      = ''
     pcWifiConnectWaitSec = ''
     pcWifiLeaveOther = ''
+    pcWifiIphoneHotspot = ''
 }
 
 function Get-PlaylistQuestSettings {
@@ -192,6 +194,46 @@ function Get-PlaylistPcWifiAddresses {
     return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
             Where-Object { $ifs -contains $_.InterfaceIndex -and [string]$_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254.*' } |
             ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
+}
+
+# The iPhone hotspot's saved Wi-Fi profiles. Its SSID is the iPhone's name, so first a profile named
+# like an iPhone on USB (-DeviceNames: Get-PlaylistIphoneUsbmuxDevices; ' and ’ count as one), else
+# the profiles whose name contains pcWifiIphoneHotspot ('iPhone'). Saved profiles only: no passwords.
+function Get-PlaylistIphoneWifiProfiles {
+    param([string[]] $Profiles = @(), [string[]] $DeviceNames = @())
+    $norm = { param($s) ([string]$s -replace "[‘’]", "'").Trim() }
+    $names = @($DeviceNames | Where-Object { $_ } | ForEach-Object { & $norm ($_ -replace '\s*\([^()]*\)$', '') })
+    $byName = @($Profiles | Where-Object { $names -contains (& $norm $_) })
+    if ($byName.Count) { return $byName }
+    $pat = [string](Get-PlaylistQuestSettings).pcWifiIphoneHotspot
+    if (-not $pat.Trim()) { return @() }
+    return @($Profiles | Where-Object { $_ -like "*$($pat.Trim())*" })
+}
+
+# Put this PC's Wi-Fi on the iPhone hotspot when its SSID is in range: one scan, then netsh connect and
+# up to -WaitSec for an IPv4. Returns the profile it is on (already on it counts), else ''. In range
+# means Personal Hotspot really is on (a carrier may block it), so this is safe to retry. Needs
+# ios_3d_loop_segments' Wi-Fi lib dot-sourced (Get-PlaylistLoopSegmentsWifiLib). The Wi-Fi join, not
+# the USB tether (Apple Mobile Device Ethernet): that link often stays down after the iPhone
+# re-enumerates (a Trust prompt, a replug).
+function Connect-PlaylistPcWifiToIphone {
+    param([string[]] $DeviceNames = @(), [int] $WaitSec = 15)
+    $w = Get-LoopSegmentsWifiState
+    $mine = @(Get-PlaylistIphoneWifiProfiles -Profiles $w.Profiles -DeviceNames $DeviceNames)
+    if (-not $mine.Count) { return '' }
+    if ($w.Current -and $mine -contains $w.Current) { return [string]$w.Current }
+    if (Request-LoopSegmentsWifiScan) { Start-Sleep -Seconds 3 }
+    $vis = @((Get-LoopSegmentsWifiState).Visible)
+    foreach ($p in @($mine | Where-Object { $vis -contains $_ })) {
+        $out = (Invoke-LoopSegmentsNetsh wlan connect "name=$p") -join ' '
+        if ($out -notmatch '(?i)completed successfully') { continue }
+        $until = (Get-Date).AddSeconds($WaitSec)
+        while ((Get-Date) -lt $until) {
+            Start-Sleep -Seconds 2
+            if ((Get-LoopSegmentsWifiState).Current -eq $p -and @(Get-PlaylistPcWifiAddresses).Count) { return [string]$p }
+        }
+    }
+    return ''
 }
 
 # ios_3d_loop_segments\windows\lib\Get-LoopSegmentsWifi.ps1 (netsh + WlanScan helpers; self-contained).

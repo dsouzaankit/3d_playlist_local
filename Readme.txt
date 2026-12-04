@@ -179,7 +179,9 @@ Run sequence:
 # Messages: [leaf-export] Paused/Resumed N DLNA export ffmpeg process(es)...
 #
 # Quest headset (optional; needs quest_tools): hybrid / fisheye batch and the flat orchestrator call
-#   individual_transcode\Start-PlaylistQuestSession.ps1 at start (not -DryRun): in the background it holds the
+#   individual_transcode\Start-PlaylistQuestSession.ps1 at start (not -DryRun), as early as possible: right after
+#   the duplicate-run check, before the companions and the PotPlayer start-clip gate, so the PC Wi-Fi switch, the
+#   iPhone hotspot and the Quest pages come up while a start clip is picked. In the background it holds the
 #   Quest proximity sensor off and opens the Quest control page in Quest Browser; this window prints a sign-in
 #   link to the same page for the PC (optional, nothing opens there). Once the headset is awake and the page is open,
 #   the XR player page (below) opens in front: served from this PC and opened in Quest Browser next to the control
@@ -216,14 +218,18 @@ Run sequence:
 #     name / SSID, in preference order, 5 GHz first within one; exact names in wifiIgnore, e.g. ATT-WIFI-3pKe_2.4GHz,
 #     are skipped) when one is in range (scans
 #     up to 3 times; netsh, saved profiles only). Already on one: nothing. Not joined (none in range, no saved one, or no IPv4
-#     within 25 s): the PC's Wi-Fi disconnects from the other router it is on, so the Quest uses the iPhone hotspot
-#     (Ethernet is not touched). When the iPhone answers over USB (pymobiledevice3 usbmux list, or the tether is up),
-#     the disconnect waits for the hotspot step below: it happens once the iPhone tether is up (172.20.10.x on this
-#     PC), which proves Personal Hotspot really is on - a carrier that blocks Hotspot leaves the PC on that Wi-Fi
-#     (log: "tether never came up ... staying on Wi-Fi"). When the iPhone does not answer (not plugged in, locked,
-#     untrusted, USB service stuck), the window waits, since leaving would strand the PC and the Quest with no shared
-#     network (and the PC with no Wi-Fi internet: pCloud P: included): Enter disconnects now; unlocking / plugging in
-#     the iPhone (checked every ~5 s) hands over to the hotspot step. No keyboard (input redirected): stays on it. "pcWifiLeaveOther": false
+#     within 25 s): the PC's Wi-Fi moves onto the iPhone hotspot, so the PC and the Quest share it (Ethernet is not
+#     touched). The PC joins the hotspot's Wi-Fi, its saved profile (named like the iPhone on USB, else containing
+#     "pcWifiIphoneHotspot", "iPhone"; join it once by hand so the profile exists), not the USB tether (Apple Mobile
+#     Device Ethernet): that link often stays down after the iPhone re-enumerates (a Trust prompt, a replug). Hotspot
+#     already in range: joined at once. When the iPhone answers over USB (pymobiledevice3 usbmux list, or this PC has
+#     a 172.20.10.x address), the switch waits for the hotspot step below: it turns Hotspot on and joins its Wi-Fi once
+#     that name is in range, which proves Personal Hotspot really is on - a carrier that blocks Hotspot leaves the PC
+#     on its Wi-Fi (log: "hotspot's Wi-Fi never came into range ... staying on Wi-Fi"). When the iPhone does not
+#     answer (not plugged in, locked, untrusted, USB service stuck), the window waits, since leaving would strand the
+#     PC and the Quest with no shared network (and the PC with no Wi-Fi internet: pCloud P: included): Enter
+#     disconnects now; unlocking / plugging in the iPhone (checked every ~5 s) hands over to the hotspot step, and
+#     Hotspot turned on by hand (checked every ~15 s) is joined. No keyboard (input redirected): stays on it. "pcWifiLeaveOther": false
 #     stays on / goes back to the other Wi-Fi instead. individual_transcode\quest\Connect-PlaylistPcWifi.ps1 (-DryRun logs the decision only), using
 #     Loop Segments' windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
 #     Why a whitelist rather than any router in range: on these APs mDNS works (the Quest resolves <COMPUTERNAME>.local
