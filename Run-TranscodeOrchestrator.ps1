@@ -925,6 +925,7 @@ function Wait-TranscodeOrEnter {
         [ref] $CancelledByEnter
     )
     while (-not $Proc.HasExited) {
+        if (Get-Command Invoke-LeafFfmpegArmedPause -ErrorAction SilentlyContinue) { [void](Invoke-LeafFfmpegArmedPause) }
         try {
             if ([Console]::KeyAvailable) {
                 $key = [Console]::ReadKey($true)
@@ -1028,6 +1029,7 @@ function Wait-TranscodeOrEnterWithHeartbeat {
             Stop-TranscodeProcessTree -Proc $Proc
             return
         }
+        if (Get-Command Invoke-LeafFfmpegArmedPause -ErrorAction SilentlyContinue) { [void](Invoke-LeafFfmpegArmedPause) }
         try {
             if ([Console]::KeyAvailable) {
                 $key = [Console]::ReadKey($true)
@@ -1753,9 +1755,9 @@ $cancelled = $false
 $timedOutByLimit = $false
 $clipOrdinal = 0
 $emptyTailStreak = 0
-# Start paused: nothing runs until Space (Enter cancels). PLAYLIST_START_PAUSED=0 skips.
-if (-not $DryRun -and (Get-Command Wait-WorkflowStartResume -ErrorAction SilentlyContinue)) {
-    if (Wait-WorkflowStartResume -DeadlineUtc $orchestratorDeadlineUtc -Label 'Orchestrator') { $cancelled = $true }
+# Start paused: the leaf export pauses as soon as it starts (Space resumes). PLAYLIST_START_PAUSED=0 skips.
+if (-not $DryRun -and (Get-Command Enable-WorkflowStartPause -ErrorAction SilentlyContinue)) {
+    [void](Enable-WorkflowStartPause -Label 'Orchestrator')
 }
 
 while (-not $cancelled) {

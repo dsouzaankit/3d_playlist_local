@@ -160,18 +160,22 @@ Run sequence:
 #   Pass-1 mezzanine (*.fisheye.frag.mp4) is never paused.
 #   Flat orchestrator: one long export ffmpeg per .avs (pause mid segment-mux).
 #   Fisheye pass-2: ~60s chase rounds (-readrate 1); pause only while a round's export process is alive.
-#   Between chase rounds or while only watching segments already on disk: Space may report no export running.
+#   Between chase rounds or while only watching segments already on disk: Space arms a pending pause (below).
 # Enter: stop prepare shell + ffmpeg tree (fisheye batch), orchestrator child (flat queue), or Explorer
 #   context-menu transcode/prepare (-ContextMenu / -AllowEnterCancel); exit 130 / batch cancel.
 # Deadline: -BatchTimeoutSec / -WorkflowTimeoutSec / -WorkflowDeadlineUtc still tick while export is paused (exit 124).
-# Start paused (hybrid batch, fisheye batch, flat orchestrator): after the Quest session starts and before the first
-#   clip, the control window waits: "Batch paused at start - press Space to begin (Enter cancels)" ("Orchestrator ..."
-#   for the flat queue). Space starts the run; Enter cancels it (normal cancel path); keys typed before the prompt do
-#   not count. The Quest control page's Space / End session tiles reach it too. The deadline ticks while it waits (past
-#   it = the run ends timed out). Skipped with -DryRun, with no interactive keyboard (input redirected), or with
-#   $env:PLAYLIST_START_PAUSED = '0'. Wait-WorkflowStartResume in individual_transcode\Invoke-LeafFfmpegControl.ps1.
-#   Send-PlaylistLocalSpaceKey.ps1 (the tiles' key sender) presses the key in EVERY 3d_playlist_local window it finds,
-#   not only the -ProcessId ones: with two workflows open, a tile press reaches both.
+# Start paused (hybrid batch, fisheye batch, flat orchestrator): at the start (after the Quest session) the run
+#   arms a pending pause: "Batch starts paused: the leaf export pauses as soon as it starts (pass-1 keeps running);
+#   Space resumes" ("Orchestrator ..." for the flat queue). Everything before the export runs as usual (pass-1
+#   mezzanine, prepare, as-is copy); the export ffmpeg (3d_op_*) is suspended within ~1 s of starting
+#   ("[leaf-export] Paused as soon as it started (pending pause)"), then Space resumes it as usual. The key polls
+#   apply it (Invoke-LeafFfmpegArmedPause, from Invoke-BatchConsoleControlPoll / Invoke-TranscodeConsoleKeyPoll and
+#   the orchestrator's wait loops). Skipped with -DryRun, with no interactive keyboard (input redirected), or with
+#   $env:PLAYLIST_START_PAUSED = '0'. Enable-WorkflowStartPause in individual_transcode\Invoke-LeafFfmpegControl.ps1.
+# Pending pause by hand: Space while no export runs (pass-1, between fisheye chase rounds) arms the same pending
+#   pause ("No DLNA export running yet - it pauses as soon as it starts"); Space again before it starts drops it.
+#   Send-PlaylistLocalSpaceKey.ps1 (the Quest tiles' key sender) presses the key in EVERY 3d_playlist_local window it
+#   finds, not only the -ProcessId ones: with two workflows open, a tile press reaches both.
 # Messages: [leaf-export] Paused/Resumed N DLNA export ffmpeg process(es)...
 #
 # Quest headset (optional; needs quest_tools): hybrid / fisheye batch and the flat orchestrator call
