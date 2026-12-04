@@ -134,6 +134,20 @@ function Get-PlaylistIphoneHotspotAddresses {
             ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
 }
 
+# This PC's addresses on a LAN other than the iPhone (physical Wi-Fi / Ethernet that is up, not the Apple
+# Mobile Device tether, not 172.20.10.x, not link-local): a Quest on that network reaches this PC there,
+# whichever interface Windows routes internet through, so it need not join the iPhone hotspot.
+function Get-PlaylistNonIphoneLanAddresses {
+    $ifs = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
+            Where-Object { $_.Status -eq 'Up' -and [string]$_.InterfaceDescription -notlike '*Apple Mobile Device*' } |
+            ForEach-Object { $_.ifIndex })
+    if (-not $ifs.Count) { return @() }
+    return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $ifs -contains $_.InterfaceIndex -and [string]$_.AddressState -eq 'Preferred' -and
+                $_.IPAddress -notlike '172.20.10.*' -and $_.IPAddress -notlike '169.254.*' } |
+            ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
+}
+
 # ios_3d_loop_segments\windows\usb\Open-IphoneHotspotScreen.ps1 (next to the older shared settings file).
 function Get-PlaylistHotspotScreenScript {
     $legacy = Get-QuestLegacySettingsPath

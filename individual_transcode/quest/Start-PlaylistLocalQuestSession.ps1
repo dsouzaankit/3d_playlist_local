@@ -162,10 +162,15 @@ Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC
 #     advertising the hotspot's Wi-Fi name soon after Hotspot turns on, so the Quest cannot find it.
 #     Run the "Hotspot Screen On" shortcut (ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1, over
 #     USB; nothing when the Quest is already on adb over the hotspot), wait for the Quest, then Home.
-#     hotspotScreen=false turns it off.
+#     Only when the hotspot is the one network this PC can share with the Quest: with a Wi-Fi / Ethernet
+#     LAN other than the iPhone also up, the Quest stays on that LAN and reaches this PC there (internet
+#     may still go over the tether; routing is left to Windows). hotspotScreen=false turns it off.
 if ($cfg.hotspotScreen -ne $false) {
     $hs = @(Get-PlaylistIphoneHotspotAddresses)
-    if ($hs.Count) {
+    $lan = @(Get-PlaylistNonIphoneLanAddresses)
+    if ($hs.Count -and $lan.Count) {
+        Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')) and on another LAN ($($lan -join ', ')) - no hotspot screen; the Quest reaches this PC on that LAN."
+    } elseif ($hs.Count) {
         $ps1 = Get-PlaylistHotspotScreenScript
         $running = @(Get-PlaylistShellProcesses -Like '*Open-IphoneHotspotScreen.ps1*')
         if (-not $ps1) {

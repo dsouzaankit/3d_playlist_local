@@ -203,7 +203,9 @@ Run sequence:
 #     also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments' windows\usb\Open-IphoneHotspotScreen.ps1, over
 #     USB; phone unlocked) so iOS advertises the hotspot again and the Quest can find it; as soon as the Quest shows on
 #     adb over the hotspot the phone goes to the Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s; stops when
-#     the workflow ends). Nothing runs when the Quest is already on the hotspot. Off: "hotspotScreen": false.
+#     the workflow ends). Nothing runs when the Quest is already on the hotspot, or when the PC is also on a Wi-Fi /
+#     Ethernet LAN other than the iPhone (the Quest stays on that LAN and reaches the PC there; internet routing is
+#     left to Windows). Off: "hotspotScreen": false.
 #   Details: individual_transcode\quest\README.md (workflow session, Session Control tile, End session, settings).
 #   Where things live: every playlist piece is in this repo, individual_transcode\quest\ (session start, End
 #     session, the Space / Enter key sender, its control page tiles PlaylistControlTiles.ps1, its settings
