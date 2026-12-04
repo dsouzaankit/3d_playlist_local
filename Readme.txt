@@ -377,6 +377,8 @@ Run sequence:
 #     adapter, 198.18.0.1, which also shows up in the PC's own .local answers) switched off.
 #     Checked on Wi-Fi ATT-WIFI-5pmY_5GHz (2026-12-04, TUN mode on): the headset resolves <COMPUTERNAME>.local to
 #     this PC's LAN IPv4 (not 198.18.0.1) every try, and the bare name through the router's DNS (routerlogin.net).
+#     Checked on the iPhone hotspot (2026-12-05, 172.20.10.x, TUN mode on): <COMPUTERNAME>.local resolves to this PC's
+#     hotspot IPv4 every try (3/3 replies); the bare name does not resolve (the hotspot has no local DNS names).
 #     Test by hand: adb shell "ping -c 1 -W 3 <COMPUTERNAME>.local" (the check auto uses).
 #   Quit: every XR origin opened is registered in quest_tools' shared origin list (%TEMP%\quest-browser-origins.json,
 #     owner 3d_playlist_local-xr), so every Quest cleanup - this workflow's quit, End session, a running Loop Segments
