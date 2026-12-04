@@ -989,6 +989,19 @@ try {
     }
 
     Write-Host 'Mutex acquired. Starting fisheye v360 batch...'
+    # Quest session: PC Wi-Fi, proximity sensor off, Quest control page, iPhone hotspot (its End session
+    # button stops this window and cleans up the Quest). As early as possible: right after the
+    # duplicate-run check and before the PotPlayer gate, so it all comes up while a start clip is picked.
+    # PLAYLIST_QUEST_SESSION=0 skips.
+    if (-not $DryRun) {
+        $questSessionScript = Join-Path $playlistLocal 'individual_transcode\Start-PlaylistQuestSession.ps1'
+        if (Test-Path -LiteralPath $questSessionScript -PathType Leaf) {
+            # -DeadlineUtc (XR page countdown) only if that copy has it: a synced older 3d_playlist_local would reject it.
+            $qsArgs = @{ WorkflowPid = $PID; WorkflowName = 'fisheye' }
+            try { if ((Get-Command -Name $questSessionScript -ErrorAction Stop).Parameters.ContainsKey('DeadlineUtc')) { $qsArgs.DeadlineUtc = [string]$batchDeadlineUtcIso } } catch {}
+            try { & $questSessionScript @qsArgs } catch { Write-Warning "Quest session: $($_.Exception.Message)" }
+        }
+    }
 
     if (-not $DryRun -and -not $SkipPotPlayer -and -not $SkipCompanionBinaries) {
         $companionFolder = Resolve-CompanionBinaryFolder -Preferred $CompanionBinaryFolder -PlaylistLocal $playlistLocal
@@ -1040,17 +1053,6 @@ try {
     }
 
     Write-Host "Batch queue: $($mediaLines.Count) clip(s) at start (live refresh before each clip)."
-    # Quest: proximity sensor off + Quest control page to the headset browser (its Enter button stops
-    # this window and cleans up the Quest). ios_3d_loop_segments; PLAYLIST_QUEST_SESSION=0 skips.
-    if (-not $DryRun) {
-        $questSessionScript = Join-Path $playlistLocal 'individual_transcode\Start-PlaylistQuestSession.ps1'
-        if (Test-Path -LiteralPath $questSessionScript -PathType Leaf) {
-            # -DeadlineUtc (XR page countdown) only if that copy has it: a synced older 3d_playlist_local would reject it.
-            $qsArgs = @{ WorkflowPid = $PID; WorkflowName = 'fisheye' }
-            try { if ((Get-Command -Name $questSessionScript -ErrorAction Stop).Parameters.ContainsKey('DeadlineUtc')) { $qsArgs.DeadlineUtc = [string]$batchDeadlineUtcIso } } catch {}
-            try { & $questSessionScript @qsArgs } catch { Write-Warning "Quest session: $($_.Exception.Message)" }
-        }
-    }
     Write-Host "Batch control window pid=$PID - Space=pause/resume leaf export; Enter=cancel clip/batch."
     Write-Host ''
     # Start paused: pass-1 runs; the leaf export pauses as soon as it starts (Space resumes). PLAYLIST_START_PAUSED=0 skips.
