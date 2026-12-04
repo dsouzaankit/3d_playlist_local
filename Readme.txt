@@ -252,6 +252,10 @@ Run sequence:
 #     logged with the seconds buffered ahead (playback-waiting, ahead: 0 = the buffer ran dry); the server copies
 #     playback-*, stall-advance and media-error lines into playlist-xr-server.log ("XR page:"), so they outlive the
 #     run (the debug ring is memory only). Many nudges with ahead: 0 = Wi-Fi headroom: lower the segment bitrate cap.
+#     Every play / pause is logged with what did it (playback-play / playback-pause, source: left|right pinch,
+#     left|right trigger, tap, button, load, launch, nudge, auto-resume, home, ended, exit-vr, native-controls, or
+#     external = Quest / the browser). A pause the page did not ask for (wantPlay still true) is played again after
+#     2 s, up to 3 tries 2 s apart (playback-auto-resume / -failed); a pause by pinch, tap or button is left alone.
 #     Loop Segments' own page has the same nudge. "Still being written" comes from os.stat:
 #     Windows lists a file ffmpeg has open as 0 bytes with its open time, so xr_lists.json used to call the slot being
 #     muxed finished; Launch / next-segment then played it live and stalled at the write head. xr_lists.json now

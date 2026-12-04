@@ -54,6 +54,14 @@
   var chromaKeyPlayEl = document.getElementById("xr-chroma-key-play");
   var sbsToggle = document.getElementById("xr-sbs-toggle");
   var seekDragging = false;
+  // Why the page last played / paused ("left pinch", "tap", "load", "nudge"...): the play / pause
+  // listeners log it, and anything older than 1.5 s counts as not ours (Quest / browser / ended).
+  var playIntent = "";
+  var playIntentMs = 0;
+  function markPlayIntent(source) {
+    playIntent = source;
+    playIntentMs = Date.now();
+  }
   if (!video || !overlay) return;
   // Same-origin LAN files must not use crossOrigin=anonymous (no CORS headers → black WebGL + audio OK).
   try {
@@ -277,6 +285,7 @@
     wantPlay = false;
     try { xrSuspendAv1Pipeline(); } catch (eSus) {}
     __xrDs.exiting = false;
+    markPlayIntent("home");
     try { video.pause(); } catch (e) {}
     exitImmersiveIfNeeded();
     try {
@@ -485,6 +494,7 @@
     var proj = applyProjection(item);
     loadedModifiedMs = item.modifiedMs || 0;
     try { xrLog("loadIndex", { i: index, name: item.name, proj: proj, presenting: !!xrIsPresenting(), sawAv1Tex: !!__xrDs.sawAv1Tex }); } catch (eLog) {}
+    markPlayIntent("load");
     video.src = item.url;
     applyRate();
     setLabel(clipLabel(item, proj)
@@ -676,6 +686,7 @@
     if (!video.src) loadIndex(index, true);
     else {
       applyRate();
+      markPlayIntent("launch");
       var p = video.play();
       if (p && typeof p.then === "function") {
         p.then(function () { refreshSphereShader(); }).catch(function () {});
@@ -769,8 +780,9 @@
       renderFileList();
     };
   }
-  function togglePlayPause() {
+  function togglePlayPause(source) {
     if (!video || !video.src) return;
+    markPlayIntent(source || "page");
     if (video.paused) {
       wantPlay = true;
       var p = video.play();
@@ -822,14 +834,14 @@
       + " .a-enter-vr, .a-enter-ar, .a-dialog, .a-modal, button, input, select, a, label"
     );
   }
-  if (playPauseBtn) playPauseBtn.onclick = function () { togglePlayPause(); };
+  if (playPauseBtn) playPauseBtn.onclick = function () { togglePlayPause("button"); };
   // Click / tap the scene (not chrome) toggles play/pause during playback.
   document.addEventListener("click", function (e) {
     if (overlay && overlay.style.display !== "none") return;
     if (isXrChromeTarget(e.target)) return;
     // The fullscreen <video> has native controls. A tap here would toggle twice.
     if (document.fullscreenElement === video) return;
-    togglePlayPause();
+    togglePlayPause("tap");
   });
   // Quest controller trigger (WebXR select) toggles play/pause in AR/VR.
   (function wireXrTriggerPlayPause() {
@@ -843,7 +855,12 @@
       var now = Date.now();
       if (now - lastMs < 280) return;
       lastMs = now;
-      togglePlayPause();
+      var src = "select";
+      try {
+        var input = ev && ev.inputSource;
+        if (input) src = (input.handedness || "?") + (input.hand ? " pinch" : " trigger");
+      } catch (eSrc) {}
+      togglePlayPause(src);
     }
     function unbind() {
       if (!boundSession) return;
@@ -933,6 +950,26 @@
   video.addEventListener("progress", syncTransportUI);
   video.addEventListener("play", syncPlayPauseLabel);
   video.addEventListener("pause", syncPlayPauseLabel);
+  // Play / pause record: what did it (the page's own reason within 1.5 s, else ended / exit-vr /
+  // native controls / external = Quest or the browser), so a pause nobody asked for shows up in
+  // playlist-xr-server.log. The native fullscreen controls are the user: they set wantPlay.
+  function playPauseSource() {
+    if (playIntent && Date.now() - playIntentMs < 1500) return playIntent;
+    if (video.ended) return "ended";
+    if (__xrDs.exiting || __xrDs.resumeAfterExit) return "exit-vr";
+    if (document.fullscreenElement === video) return "native-controls";
+    return "external";
+  }
+  video.addEventListener("pause", function () {
+    var source = playPauseSource();
+    if (source === "native-controls") wantPlay = false;
+    try { xrLog("playback-pause", playbackState({ source: source, wantPlay: wantPlay })); } catch (eL) {}
+  });
+  video.addEventListener("play", function () {
+    var source = playPauseSource();
+    if (source === "native-controls") wantPlay = true;
+    try { xrLog("playback-play", playbackState({ source: source, wantPlay: wantPlay })); } catch (eL) {}
+  });
   video.addEventListener("ended", function () {
     if (!activePlaylist().length) return;
     advanceLive();
@@ -983,6 +1020,34 @@
   // that, and after 6 s it seeks to the same spot (a fresh Range request). A clip that still won't move
   // (slot rewritten before the server could snapshot it, short final cluster, audio/video tail mismatch)
   // never fires "ended": a 6 s stall within 8 s of the end, or 20 s anywhere, counts as the end.
+  // Paused while the page still wants to play (Quest / the browser paused it, e.g. another app took
+  // the audio): after 2 s, play again, at most 3 tries 2 s apart per pause. A user pause clears
+  // wantPlay, so it is never undone; an ended clip or an Exit VR teardown is left alone.
+  var autoResume = { sinceMs: 0, tries: 0, lastTryMs: 0 };
+  function autoResumeTick(now) {
+    var blocked = !wantPlay || !video.paused || video.ended || !video.src || advancing || seekDragging
+      || __xrDs.exiting || __xrDs.resumeAfterExit || document.fullscreenElement === video;
+    if (blocked) {
+      if (!video.paused) autoResume.tries = 0;
+      autoResume.sinceMs = 0;
+      return;
+    }
+    if (!autoResume.sinceMs) autoResume.sinceMs = now;
+    if (now - autoResume.sinceMs < 2000 || autoResume.tries >= 3 || now - autoResume.lastTryMs < 2000) return;
+    autoResume.tries++;
+    autoResume.lastTryMs = now;
+    var tries = autoResume.tries;
+    try { xrLog("playback-auto-resume", playbackState({ tries: tries, pausedMs: now - autoResume.sinceMs })); } catch (eL) {}
+    markPlayIntent("auto-resume");
+    try {
+      var p = video.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(function (e) {
+          try { xrLog("playback-auto-resume-failed", playbackState({ tries: tries, error: String(e) })); } catch (eL2) {}
+        });
+      }
+    } catch (eP) {}
+  }
   (function stallWatchdog() {
     var lastT = -1;
     var lastMoveMs = Date.now();
@@ -990,6 +1055,7 @@
     setInterval(function () {
       var now = Date.now();
       var cur = Number(video.currentTime) || 0;
+      autoResumeTick(now);
       if (!wantPlay || video.paused || advancing || !video.src || seekDragging) {
         lastT = cur;
         lastMoveMs = now;
@@ -1020,6 +1086,7 @@
         try { xrLog("playback-nudge", playbackState({ how: how, stalledMs: stalledMs })); } catch (eL) {}
         try {
           if (how === "pause-play") {
+            markPlayIntent("nudge");
             video.pause();
             var p = video.play();
             if (p && typeof p.catch === "function") p.catch(function () {});
