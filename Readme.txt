@@ -215,11 +215,21 @@ Run sequence:
 #     in range (scans up to 3 times; netsh, saved profiles only; no IPv4 within 25 s = back to the previous Wi-Fi; not in
 #     range = stays put). individual_transcode\quest\Connect-PlaylistPcWifi.ps1, using Loop Segments'
 #     windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
+#     Why 5pmY rather than any router in range: mDNS works on it (the Quest resolves <COMPUTERNAME>.local there; see
+#     the mDNS check below), and we have its admin credentials, so its settings (channel, client isolation, reboot)
+#     are ours to fix. On an unknown router either can fail: mDNS / client-to-client traffic is often blocked, and
+#     nothing there can be changed. mDNS is how the PC learns the Quest's wireless-debugging port, which is random and
+#     changes after Wi-Fi off or a reboot (adb mdns services -> _adb-tls-connect._tcp, quest_tools lib\QuestAdb.ps1;
+#     before that it tries the last address and port that worked). Client isolation off is needed for that lookup and
+#     for every connection to the Quest (adb, control page, XR page, DLNA); it alone does not make mDNS work, since
+#     some routers still drop multicast between Wi-Fi clients - on 5pmY both were checked.
 #   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), or an iPhone
 #     is on USB with Hotspot still off, the session also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments'
 #     windows\usb\Open-IphoneHotspotScreen.ps1, over USB; phone unlocked). The shortcut turns Hotspot on, then opens its
 #     Settings screen so iOS advertises the hotspot and the Quest can find it (only this shortcut is needed here;
-#     "Hotspot On" / "Hotspot Off" are the Loop Segments companion's); as soon as the Quest shows on
+#     "Hotspot On" / "Hotspot Off" are the Loop Segments companion's; Loop Segments must open the shortcut link, since
+#     over USB the PC can only start an app - why no built-in iOS app can, and the automation workarounds: Loop
+#     Segments windows\README.md, "iPhone USB tethering"); as soon as the Quest shows on
 #     adb over the hotspot the phone goes to the Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s; stops when
 #     the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to the
 #     pcWifiMatch AP (5pmY; the Quest stays on that AP and reaches the PC there; internet routing is left to Windows).
