@@ -213,7 +213,9 @@ if ($cfg.hotspotScreen -ne $false) {
         $usb = @(Get-PlaylistIphoneUsbDevices)
         if ($usb.Count) { $why = "iPhone on USB ($($usb[0])), Hotspot off" }
     }
-    $ap = if ($why) { @(Get-PlaylistPcWifiConnectedMatch -Match @(Get-QuestWifiWhitelist)) } else { @() }
+    # @() around the whole if: an if expression unrolls an empty array to $null, and $null.Count
+    # throws under StrictMode (seen: the session starter died here, iPhone on USB, PC on another Wi-Fi).
+    $ap = @(if ($why) { Get-PlaylistPcWifiConnectedMatch -Match @(Get-QuestWifiWhitelist) })
     if (-not $why) {
         # Neither: nothing to do.
     } elseif ($ap.Count) {
