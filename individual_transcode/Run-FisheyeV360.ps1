@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Fisheye v360 mezzanine export (fragmented MP4, playable while encoding).
-  Flat = one fisheye eye; SBS = L/R hstack. Defaults: native eye, lanczos v360, av1_qsv 50M mezzanine.
+  Flat = one fisheye eye; SBS = L/R hstack. Defaults: native eye, lanczos v360, av1_qsv 50M mezzanine (preset medium).
 
 .EXAMPLE
   .\Run-FisheyeV360.ps1 -LiteralPath "D:\clip.mp4" -DryRun
@@ -27,7 +27,8 @@ param(
     [string] $FisheyeInterp = 'lanczos',
     [string] $FisheyeScaleFlags = 'bicubic',
     [ValidateSet('veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow')]
-    [string] $FisheyeQsvPreset = 'slow',
+    # medium: ~1.5x the encode speed of slow (36 -> 53 fps, 1920 eye); pass 2 re-encodes this anyway.
+    [string] $FisheyeQsvPreset = 'medium',
     [int] $GlobalQuality = 18,
     [int] $VideoBitrateMbps = 50,
     [double] $FisheyeSharpen = 0,
