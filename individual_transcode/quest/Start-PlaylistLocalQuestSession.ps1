@@ -78,7 +78,7 @@ if ($CleanupWhenGone) {
 
 if ($HotspotScreen) {
     $ps1 = Get-PlaylistHotspotScreenScript
-    $wait = 600
+    $wait = $script:PlaylistQuestDefaults.hotspotScreenQuestWaitSec
     try { $wait = [Math]::Max(0, [int](Get-PlaylistQuestSettings).hotspotScreenQuestWaitSec) } catch {}
     Write-QuestLog "Playlist session: hotspot screen - running $ps1 (Quest wait $wait s)."
     $p = Start-QuestHiddenProcess -Pwsh (Get-QuestPwshExe) -Script $ps1 -Arguments @('-NoWaitEnter', '-QuestWaitSec', "$wait")
@@ -148,7 +148,7 @@ if ($controlOn) {
 }
 
 # 1c. Cleanup when the workflow ends by itself: Quest tabs + history, sensor, Wi-Fi.
-if (-not @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object { ([string]$_.CommandLine) -like '*Start-PlaylistLocalQuestSession.ps1*-CleanupWhenGone*' }).Count) {
+if (-not @(Get-PlaylistQuestCleanupHelpers).Count) {
     [void](Start-QuestHiddenProcess -Pwsh $pwsh -Script $PSCommandPath -Arguments @('-WorkflowPid', "$WorkflowPid", '-CleanupWhenGone'))
 }
 
@@ -167,8 +167,7 @@ if ($cfg.hotspotScreen -ne $false) {
     $hs = @(Get-PlaylistIphoneHotspotAddresses)
     if ($hs.Count) {
         $ps1 = Get-PlaylistHotspotScreenScript
-        $running = @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { ([string]$_.CommandLine) -like '*Open-IphoneHotspotScreen.ps1*' })
+        $running = @(Get-PlaylistShellProcesses -Like '*Open-IphoneHotspotScreen.ps1*')
         if (-not $ps1) {
             Write-QuestLog "Playlist session: PC on the iPhone hotspot ($($hs -join ', ')), but ios_3d_loop_segments usb\Open-IphoneHotspotScreen.ps1 not found - hotspot screen skipped."
         } elseif ($running.Count) {
@@ -209,8 +208,8 @@ if ($controlOn) {
 $player = Get-PlaylistQuestPlayer
 if ($player -eq 'xr') {
     $xrScript = Join-Path $PSScriptRoot 'Start-PlaylistLocalQuestXr.ps1'
-    $haveXr = @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $c = [string]$_.CommandLine; $c -like '*Start-PlaylistLocalQuestXr.ps1*' -and $c -match "-WorkflowPid\s+$WorkflowPid\b" })
+    $haveXr = @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestXr.ps1*' |
+        Where-Object { ([string]$_.CommandLine) -match "-WorkflowPid\s+$WorkflowPid\b" })
     if ($haveXr.Count) {
         Write-QuestLog "Playlist session: XR page already queued for PID $WorkflowPid."
     } else {

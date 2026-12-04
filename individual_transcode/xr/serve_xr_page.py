@@ -710,9 +710,11 @@ def main() -> int:
         server.server_close()
         prune_snapshots(limit=0)
         try:
+            # Closed before the remove: Windows will not delete a file that is still open.
             with open(STATE_PATH, "r", encoding="utf-8") as fh:
-                if json.load(fh).get("pid") == os.getpid():
-                    os.remove(STATE_PATH)
+                mine = json.load(fh).get("pid") == os.getpid()
+            if mine:
+                os.remove(STATE_PATH)
         except (OSError, ValueError):
             pass
     return 0

@@ -84,17 +84,24 @@ $script:PlaylistShutdownPath = Join-Path $env:TEMP 'loopsegments-playlist-shutdo
 $script:PlaylistControlTiles = Join-Path $PSScriptRoot 'PlaylistControlTiles.ps1'
 $script:PlaylistControlOwner = 'playlist'
 
+# pwsh.exe / powershell.exe processes whose command line is -like every one of $Like.
+function Get-PlaylistShellProcesses {
+    param([string[]] $Like = @('*'))
+    return @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $c = [string]$_.CommandLine; -not @($Like | Where-Object { $c -notlike $_ }).Count })
+}
+
 # quest_tools Invoke-QuestHeadset.ps1 helpers (and the Loop Segments watcher a pre-split run may have
 # left) whose command line is -like $Pattern.
 function Get-PlaylistQuestHelperProcesses {
     param([string] $Pattern = '*')
-    return @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { $c = [string]$_.CommandLine; ($c -like '*Invoke-QuestHeadset.ps1*' -or $c -like '*Watch-LoopSegmentsQuestLanTab.ps1*') -and $c -like $Pattern })
+    return @(Get-PlaylistShellProcesses -Like $Pattern |
+            Where-Object { $c = [string]$_.CommandLine; $c -like '*Invoke-QuestHeadset.ps1*' -or $c -like '*Watch-LoopSegmentsQuestLanTab.ps1*' })
 }
 
-function Get-PlaylistQuestProcessStart {
-    param([int] $ProcessId)
-    return (Get-QuestProcessStartStamp -ProcessId $ProcessId)
+# The natural-end cleanup helper (Start-PlaylistLocalQuestSession.ps1 -CleanupWhenGone): one for all workflows.
+function Get-PlaylistQuestCleanupHelpers {
+    return @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestSession.ps1*-CleanupWhenGone*')
 }
 
 # ---- Shared by the end-session run and the natural-end cleanup ----
@@ -120,9 +127,6 @@ function Get-PlaylistQuestCleanupArgs {
     return $a
 }
 
-# The running Loop Segments companion: its launcher shell or its Chromium (profile
-# ...\pcloud_web_companion\chromium-profile, main process). Not the REST log sink / exit watchdog,
-# which can outlive it. End session quits it, so its own quit cleans up the Quest.
 # This PC's IPv4 addresses on an iPhone Personal Hotspot (172.20.10.0/28: USB tether or Wi-Fi).
 function Get-PlaylistIphoneHotspotAddresses {
     return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
@@ -139,6 +143,10 @@ function Get-PlaylistHotspotScreenScript {
     return $null
 }
 
+# The running Loop Segments companion: its launcher shell or its Chromium (profile
+# ...\pcloud_web_companion\chromium-profile, main process). Not the REST log sink / exit watchdog,
+# which can outlive it. End session quits it, so its own quit cleans up the Quest.
+# (PlaylistControlTiles.ps1 has its own copy: the control page host loads that file without this one.)
 function Get-PlaylistQuestCompanionProcesses {
     return @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe' OR Name = 'chrome.exe'" -ErrorAction SilentlyContinue |
             Where-Object {
@@ -150,11 +158,9 @@ function Get-PlaylistQuestCompanionProcesses {
 
 # Companion REST log sinks whose -CompanionPid is gone (left by a companion that died without its finish).
 function Get-PlaylistQuestOrphanSinks {
-    return @(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+    return @(Get-PlaylistShellProcesses -Like '*_rest_log_sink.ps1*' |
             Where-Object {
-                $c = [string]$_.CommandLine
-                if ($c -notlike '*_rest_log_sink.ps1*') { return $false }
-                if ($c -match '-CompanionPid\s+(\d+)') { return -not (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue) }
+                if (([string]$_.CommandLine) -match '-CompanionPid\s+(\d+)') { return -not (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue) }
                 return $false
             })
 }
@@ -164,7 +170,7 @@ function Get-PlaylistQuestSessions {
     if (-not (Test-Path -LiteralPath $script:PlaylistSessionPath)) { return @() }
     $list = @()
     try { $list = @((Get-Content -LiteralPath $script:PlaylistSessionPath -Raw | ConvertFrom-Json).sessions) } catch { return @() }
-    return @($list | Where-Object { $_ -and [int]$_.pid -gt 0 -and (Get-PlaylistQuestProcessStart -ProcessId ([int]$_.pid)) -eq [string]$_.started })
+    return @($list | Where-Object { $_ -and [int]$_.pid -gt 0 -and (Get-QuestProcessStartStamp -ProcessId ([int]$_.pid)) -eq [string]$_.started })
 }
 
 function Register-PlaylistQuestSession {
@@ -172,7 +178,7 @@ function Register-PlaylistQuestSession {
     $keep = @(Get-PlaylistQuestSessions | Where-Object { [int]$_.pid -ne $WorkflowPid })
     # shutdownScript: the control page's End session runs this workflow's copy (media folders keep
     # their own synced 3d_playlist_local).
-    $entry = [pscustomobject]@{ pid = $WorkflowPid; name = $WorkflowName; started = (Get-PlaylistQuestProcessStart -ProcessId $WorkflowPid)
+    $entry = [pscustomobject]@{ pid = $WorkflowPid; name = $WorkflowName; started = (Get-QuestProcessStartStamp -ProcessId $WorkflowPid)
         registeredUtc = [DateTime]::UtcNow.ToString('o'); deadlineUtc = $DeadlineUtc; shutdownScript = (Join-Path $PSScriptRoot 'Invoke-PlaylistLocalQuestShutdown.ps1') }
     try { @{ sessions = @($keep + $entry) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:PlaylistSessionPath -Encoding utf8 } catch {}
 }
@@ -194,7 +200,7 @@ function Get-PlaylistQuestPlayer {
 # IPv4; 'ip' = always the IPv4; anything else = that host name.
 function Get-PlaylistXrSettings {
     $cfg = Get-PlaylistQuestSettings
-    $port = 18768
+    $port = $script:PlaylistQuestDefaults.xrPort
     try { if ([int]$cfg.xrPort -gt 0) { $port = [int]$cfg.xrPort } } catch {}
     $hostMode = [string]$env:PLAYLIST_XR_HOST
     if ([string]::IsNullOrWhiteSpace($hostMode)) { $hostMode = [string]$cfg.xrHost }
@@ -209,12 +215,6 @@ $script:PlaylistXrOwner = '3d_playlist_local-xr'
 # Older list (before the shared one; older 3d_playlist_local copies still write it): moved into the
 # shared list by Sync-PlaylistXrOriginsToShared.
 $script:PlaylistXrOriginsPath = Join-Path $env:TEMP 'playlist-xr-origins.json'
-
-function Add-PlaylistXrSavedOrigin {
-    param([string] $Origin)
-    if (-not $Origin) { return }
-    Register-QuestBrowserOrigin -Origin $Origin -Owner $script:PlaylistXrOwner
-}
 
 # XR origins an older copy saved in %TEMP%\playlist-xr-origins.json: register them, drop the file.
 function Sync-PlaylistXrOriginsToShared {

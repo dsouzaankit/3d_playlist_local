@@ -198,8 +198,7 @@ Set-ShutdownStep -Name 'Session' -Result $(if ($parts.Count) { 'stopping ' + ($p
 
 # 0. Helpers this run replaces.
 foreach ($h in @(Get-PlaylistQuestHelperProcesses -Pattern '*-OpenControlPage*')) { try { Stop-Process -Id $h.ProcessId -Force } catch {} }
-@(Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object { ([string]$_.CommandLine) -like '*Start-PlaylistLocalQuestSession.ps1*-CleanupWhenGone*' }) |
-    ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch {} }
+foreach ($h in @(Get-PlaylistQuestCleanupHelpers)) { try { Stop-Process -Id $h.ProcessId -Force } catch {} }
 foreach ($id in $pids) {
     foreach ($h in @(Get-PlaylistQuestHelperProcesses -Pattern '*-KeepAwakeSession*' | Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$id\b" })) {
         try { Stop-Process -Id $h.ProcessId -Force } catch {}
