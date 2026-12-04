@@ -32,6 +32,14 @@ When a workflow starts (`run_batch_vr_hybrid.ps1`, `run_batch_fisheye_v360.ps1`,
 
 The workflow PID is registered in `%TEMP%\loopsegments-playlist-session.json`. Off: `session: false`, or `$env:PLAYLIST_QUEST_SESSION = '0'` in the workflow shell.
 
+**Explorer window when the iPhone is plugged in.** That window is Windows AutoPlay, not this workflow. To stop it for the iPhone only, open **Settings → Bluetooth & devices → AutoPlay** and set **Apple iPhone** to **Take no action**. If the iPhone isn't listed, plug it in once, click the AutoPlay notification and choose **Take no action**. To stop it for every device, run this command, which is the same as switching off **Use AutoPlay for all media and devices** (`-Value 0` turns it back on):
+
+```powershell
+Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers' -Name DisableAutoplay -Value 1 -Type DWord
+```
+
+If a window still opens after that, it comes from iTunes, the Apple Devices app or the Photos import prompt.
+
 ## Session Control tile
 
 **Space: pause / resume export** presses **Space once** in the visible 3d_playlist_local PowerShell window, the same as pressing it there: while a clip runs, the batch pauses or resumes the leaf DLNA export ffmpeg (`[leaf-export] Paused ...` / `Resumed ...`). [`Send-PlaylistLocalSpaceKey.ps1`](Send-PlaylistLocalSpaceKey.ps1) finds `pwsh.exe` / `powershell.exe` running a script from a `3d_playlist_local` folder (hidden children mapped to their visible parent shell), attaches to that console and writes a Space key-down and key-up into its input buffer: no focus needed, nothing typed into other windows. A workflow starts paused: pass-1 runs, and the leaf export is paused as soon as it starts (`$env:PLAYLIST_START_PAUSED = '0'` skips it), so this tile starts playback from the headset. Pressed while no export runs (pass-1, between chase rounds), it pauses the export as soon as it starts; pressed again before that, it drops that pending pause. The key goes to every 3d_playlist_local window found, not only the registered workflow. Logged `PLAYLIST_SPACE` in `%TEMP%\quest-control-host.log`. From a shell: `pwsh -File Send-PlaylistLocalSpaceKey.ps1 -WhatIf` lists the windows.
