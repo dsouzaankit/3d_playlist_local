@@ -1906,12 +1906,10 @@ function Invoke-LeafFfmpegArmedPause {
     if ($last -is [datetime] -and ([datetime]::UtcNow - $last).TotalMilliseconds -lt 1000) { return $false }
     $global:PlaylistLeafPauseCheckedAt = [datetime]::UtcNow
     if (@(Get-LeafFfmpegProcessIds).Count -lt 1) { return $false }
-    if (Suspend-LeafFfmpegExport) {
-        $global:PlaylistLeafPauseArmed = $false
-        Write-Host '[leaf-export] Paused as soon as it started (pending pause) - press Space to resume.' -ForegroundColor Yellow
-        return $true
-    }
-    return $false
+    if (-not (Suspend-LeafFfmpegExport)) { return $false }
+    Set-LeafFfmpegPauseArmed -Armed $false
+    Write-Host '[leaf-export] Paused as soon as it started (pending pause) - press Space to resume.' -ForegroundColor Yellow
+    return $true
 }
 
 function Toggle-LeafFfmpegExportSuspend {

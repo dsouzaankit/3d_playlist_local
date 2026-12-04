@@ -978,8 +978,6 @@
     syncTransportUI();
   });
   video.addEventListener("progress", syncTransportUI);
-  video.addEventListener("play", syncPlayPauseLabel);
-  video.addEventListener("pause", syncPlayPauseLabel);
   // Play / pause record: what did it (the page's own reason within 1.5 s, else ended / exit-vr /
   // native controls / external = Quest or the browser), so a pause nobody asked for shows up in
   // playlist-xr-server.log. The native fullscreen controls are the user: they set wantPlay.
@@ -990,16 +988,14 @@
     if (document.fullscreenElement === video) return "native-controls";
     return "external";
   }
-  video.addEventListener("pause", function () {
+  function onPlayPause(e) {
+    syncPlayPauseLabel();
     var source = playPauseSource();
-    if (source === "native-controls") wantPlay = false;
-    try { xrLog("playback-pause", playbackState({ source: source, wantPlay: wantPlay })); } catch (eL) {}
-  });
-  video.addEventListener("play", function () {
-    var source = playPauseSource();
-    if (source === "native-controls") wantPlay = true;
-    try { xrLog("playback-play", playbackState({ source: source, wantPlay: wantPlay })); } catch (eL) {}
-  });
+    if (source === "native-controls") wantPlay = e.type === "play";
+    try { xrLog("playback-" + e.type, playbackState({ source: source, wantPlay: wantPlay })); } catch (eL) {}
+  }
+  video.addEventListener("play", onPlayPause);
+  video.addEventListener("pause", onPlayPause);
   video.addEventListener("ended", function () {
     if (!activePlaylist().length) return;
     advanceLive();

@@ -169,15 +169,19 @@ Write-QuestLog "Playlist session: XR-lock watcher started (PID $($p.Id)): the PC
 #     tether; routing is left to Windows). Any other Wi-Fi / Ethernet does not count.
 #     hotspotScreen=false turns it off.
 if ($cfg.hotspotScreen -ne $false) {
+    $why = ''
     $hs = @(Get-PlaylistIphoneHotspotAddresses)
-    $usb = @()
-    if (-not $hs.Count) { $usb = @(Get-PlaylistIphoneUsbDevices) }
-    $why = if ($hs.Count) { "PC on the iPhone hotspot ($($hs -join ', '))" } elseif ($usb.Count) { "iPhone on USB ($($usb[0])), Hotspot off" } else { '' }
-    $ap = @()
-    if ($why) { $ap = @(Get-PlaylistPcWifiConnectedMatch -Match ([string]$cfg.pcWifiMatch).Trim()) }
-    if ($why -and $ap.Count) {
+    if ($hs.Count) { $why = "PC on the iPhone hotspot ($($hs -join ', '))" }
+    else {
+        $usb = @(Get-PlaylistIphoneUsbDevices)
+        if ($usb.Count) { $why = "iPhone on USB ($($usb[0])), Hotspot off" }
+    }
+    $ap = if ($why) { @(Get-PlaylistPcWifiConnectedMatch -Match ([string]$cfg.pcWifiMatch).Trim()) } else { @() }
+    if (-not $why) {
+        # Neither: nothing to do.
+    } elseif ($ap.Count) {
         Write-QuestLog "Playlist session: $why, and on Wi-Fi $($ap -join ', ') - no hotspot screen; the Quest reaches this PC on that AP."
-    } elseif ($why) {
+    } else {
         $ps1 = Get-PlaylistHotspotScreenScript
         $running = @(Get-PlaylistShellProcesses -Like '*Open-IphoneHotspotScreen.ps1*')
         if (-not $ps1) {

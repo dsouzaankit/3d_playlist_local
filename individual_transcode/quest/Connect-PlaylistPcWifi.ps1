@@ -34,7 +34,7 @@ try {
     if ($cfg.pcWifiJoin -eq $false) { Write-PcWifi 'off (pcWifiJoin=false).'; exit 0 }
     $match = ([string]$cfg.pcWifiMatch).Trim()
     if (-not $match) { Write-PcWifi 'no pcWifiMatch set - skipped.'; exit 0 }
-    $waitSec = 25
+    $waitSec = $script:PlaylistQuestDefaults.pcWifiConnectWaitSec
     try { $waitSec = [Math]::Max(5, [int]$cfg.pcWifiConnectWaitSec) } catch {}
 
     $lib = Get-PlaylistLoopSegmentsWifiLib
@@ -48,7 +48,7 @@ try {
     }
     $saved = @($wifi.Profiles | Where-Object { $_ -like "*$match*" })
     # 5 GHz first: the 2.4 GHz twin is slower for the Quest's segment streams.
-    $saved = @(@($saved | Where-Object { $_ -match '(?i)5\s*g' }) + @($saved | Where-Object { $_ -notmatch '(?i)5\s*g' }))
+    $saved = @($saved | Sort-Object -Stable { $_ -notmatch '(?i)5\s*g' })
     if (-not $saved.Count) { Write-PcWifi "no saved Wi-Fi profile matching '*$match*' - staying on '$($wifi.Current)'."; exit 0 }
 
     # Hunt: the scan cache often misses a 5 GHz AP while connected elsewhere.
