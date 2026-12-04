@@ -243,8 +243,8 @@ Run sequence:
 #   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), or an iPhone
 #     is on USB with Hotspot still off, the session also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments'
 #     windows\usb\Open-IphoneHotspotScreen.ps1, over USB; phone unlocked). The shortcut turns Hotspot on, then opens its
-#     Settings screen so iOS advertises the hotspot and the Quest can find it (only this shortcut is needed here;
-#     "Hotspot On" / "Hotspot Off" are the Loop Segments companion's; Loop Segments must open the shortcut link, since
+#     Settings screen so iOS advertises the hotspot and the Quest can find it (the one shortcut that turns Hotspot
+#     on, here and in the Loop Segments companion; "Hotspot Off" is the companion's; Loop Segments must open the shortcut link, since
 #     over USB the PC can only start an app - why no built-in iOS app can, and the automation workarounds: Loop
 #     Segments windows\README.md, "iPhone USB tethering"); as soon as the Quest shows on
 #     adb over the hotspot, or this PC's Wi-Fi joins it (a joined client keeps it advertised), the phone goes to the
