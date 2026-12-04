@@ -10,6 +10,7 @@
   "hotspotScreen": true,
   "hotspotScreenQuestWaitSec": 600,
   "pcWifiJoin": true,
-  "pcWifiMatch": "5pmY",
-  "pcWifiConnectWaitSec": 25
+  "pcWifiWhitelist": ["5pmY", "3pKe"],
+  "pcWifiConnectWaitSec": 25,
+  "pcWifiLeaveOther": true
 }

@@ -45,9 +45,10 @@ $script:PlaylistQuestDefaults = [ordered]@{
     enterExitSec    = 180       # End session: seconds a workflow window gets after Enter (0 = never kill)
     hotspotScreen   = $true     # PC on the iPhone hotspot (172.20.10.x): run the "Hotspot Screen On" shortcut at start
     hotspotScreenQuestWaitSec = 600 # its wait for the Quest on adb over the hotspot; the phone goes Home as soon as it shows
-    pcWifiJoin      = $true     # workflow start: join the saved Wi-Fi matching pcWifiMatch when it is in range
-    pcWifiMatch     = '5pmY'    # wildcard text in that saved profile's name (5 GHz one first)
+    pcWifiJoin      = $true     # workflow start: join a saved Wi-Fi on pcWifiWhitelist when one is in range
+    pcWifiWhitelist = @('5pmY', '3pKe') # router APs we trust (mDNS works, admin access): text in the saved profile name / SSID, preferred first (5 GHz first within one)
     pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else back to the Wi-Fi it was on)
+    pcWifiLeaveOther = $true    # no whitelisted AP joined: disconnect from any other Wi-Fi (Quest uses the iPhone hotspot)
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
     session         = 'questPlaylistSession'
@@ -61,8 +62,9 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     hotspotScreen   = ''        # no older key
     hotspotScreenQuestWaitSec = ''
     pcWifiJoin      = ''
-    pcWifiMatch     = ''
+    pcWifiWhitelist = ''
     pcWifiConnectWaitSec = ''
+    pcWifiLeaveOther = ''
 }
 
 function Get-PlaylistQuestSettings {
@@ -140,6 +142,25 @@ function Get-PlaylistIphoneHotspotAddresses {
             ForEach-Object { '{0} ({1})' -f $_.IPAddress, $_.InterfaceAlias })
 }
 
+# iPhones Apple's USB service can talk to (pymobiledevice3 usbmux list): empty when none is plugged in,
+# when the phone is locked (iOS blocks USB data until it is unlocked) or untrusted, or when the service
+# is stuck. Device names; empty too when py -3.12 / pymobiledevice3 is missing or it takes over -TimeoutSec.
+function Get-PlaylistIphoneUsbmuxDevices {
+    param([int] $TimeoutSec = 15)
+    try {
+        $psi = [System.Diagnostics.ProcessStartInfo]::new('py', '-3.12 -m pymobiledevice3 usbmux list')
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $outTask = $p.StandardOutput.ReadToEndAsync()
+        if (-not $p.WaitForExit($TimeoutSec * 1000)) { try { $p.Kill($true) } catch {}; return @() }
+        $list = @($outTask.Result | ConvertFrom-Json -ErrorAction Stop)
+        return @($list | Where-Object { $_ } | ForEach-Object { '{0} ({1})' -f $_.DeviceName, $_.ConnectionType })
+    } catch { return @() }
+}
+
 # An iPhone on this PC's USB (Apple USB composite device, VID 05AC / PID 12xx, present), whether or not
 # Personal Hotspot is on: names of the devices found.
 function Get-PlaylistIphoneUsbDevices {
@@ -148,17 +169,41 @@ function Get-PlaylistIphoneUsbDevices {
             ForEach-Object { [string]$_.FriendlyName })
 }
 
-# SSIDs this PC's Wi-Fi is connected to that match -Match (pcWifiMatch, "5pmY"), from netsh wlan show interfaces.
+# SSIDs this PC's Wi-Fi is connected to (netsh wlan show interfaces).
+function Get-PlaylistPcWifiConnectedSsids {
+    $out = @()
+    $state = ''
+    foreach ($line in @(netsh wlan show interfaces 2>$null)) {
+        if ($line -match '^\s+State\s*:\s*(.+)$') { $state = $Matches[1].Trim() }
+        elseif ($line -match '^\s+SSID\s*:\s*(.+)$' -and $state -eq 'connected') { $out += $Matches[1].Trim() }
+    }
+    return @($out)
+}
+
+# pcWifiWhitelist as a clean list (a single string is taken as one entry).
+function Get-PlaylistPcWifiWhitelist {
+    param($Settings = (Get-PlaylistQuestSettings))
+    return @(@($Settings.pcWifiWhitelist) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+}
+
+# $true when a profile name / SSID contains one of the whitelist entries.
+function Test-PlaylistWifiWhitelisted {
+    param([string] $Name, [string[]] $Whitelist)
+    if (-not $Name) { return $false }
+    return [bool]@($Whitelist | Where-Object { $_ -and $Name -like "*$_*" }).Count
+}
+
+# SSIDs this PC's Wi-Fi is connected to that are on -Match (pcWifiWhitelist), from netsh wlan show interfaces.
 function Get-PlaylistPcWifiConnectedMatch {
-    param([string] $Match)
-    if (-not $Match) { return @() }
+    param([string[]] $Match)
+    if (-not @($Match | Where-Object { $_ }).Count) { return @() }
     $out = @()
     $state = ''
     foreach ($line in @(netsh wlan show interfaces 2>$null)) {
         if ($line -match '^\s+State\s*:\s*(.+)$') { $state = $Matches[1].Trim() }
         elseif ($line -match '^\s+SSID\s*:\s*(.+)$') {
             $ssid = $Matches[1].Trim()
-            if ($state -eq 'connected' -and $ssid -like "*$Match*") { $out += $ssid }
+            if ($state -eq 'connected' -and (Test-PlaylistWifiWhitelisted -Name $ssid -Whitelist $Match)) { $out += $ssid }
         }
     }
     return @($out)

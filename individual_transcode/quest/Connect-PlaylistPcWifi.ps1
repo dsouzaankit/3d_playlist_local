@@ -1,25 +1,39 @@
 <#
 .SYNOPSIS
-  Workflow start: put this PC's Wi-Fi on the preferred AP (saved profile matching pcWifiMatch, "5pmY").
+  Workflow start: put this PC's Wi-Fi on a whitelisted router AP (pcWifiWhitelist: "5pmY", "3pKe").
+
+  An entry matches a saved profile name / SSID that contains it (case ignored). Earlier entries are
+  preferred, and within one entry the 5 GHz profile comes first.
 
 .DESCRIPTION
   Run by ..\Start-PlaylistQuestSession.ps1 in the workflow window, before the Quest session starts,
   so the session's network checks (the iPhone hotspot step) see the Wi-Fi the PC ends up on.
 
-   1. Already connected to a matching profile: nothing to do.
+   1. Already connected to a whitelisted AP: nothing to do.
    2. Scan (wlanapi WlanScan, through ios_3d_loop_segments' lib\Get-LoopSegmentsWifi.ps1), up to
       -ScanTries times a few seconds apart, until a saved matching profile is in range (5 GHz first).
    3. netsh wlan connect, rescanning when netsh refuses (not in the scan cache), and wait up to
       pcWifiConnectWaitSec for a usable IPv4 on the Wi-Fi adapter.
-   4. No IPv4 in time: back to the Wi-Fi the PC was on. None in range: the PC stays where it is.
+   4. Not joined (none in range, no saved profile, or no IPv4 in time): the PC's Wi-Fi is disconnected
+      from whatever other network it is on (pcWifiLeaveOther, default true): an unknown router may
+      block mDNS / client-to-client traffic, so the Quest uses the iPhone hotspot instead (the
+      session's hotspot step runs next). Ethernet is not touched. pcWifiLeaveOther=false: back to /
+      stay on the Wi-Fi the PC was on, as before.
+      When the iPhone answers over USB (pymobiledevice3 usbmux list, or the tether is already up), not
+      here: the session's hotspot step disconnects once the tether is up (172.20.10.x on this PC), so a
+      carrier that blocks Personal Hotspot leaves the PC on that Wi-Fi. Otherwise (no iPhone, locked,
+      untrusted, stuck USB service) the window waits: Enter disconnects now; unlocking / plugging in the
+      iPhone (rechecked every few seconds) hands over to the hotspot step. No keyboard: stays on it.
 
   Never fails the workflow (always exit 0). Only switches between saved profiles: no passwords.
-  Settings (playlist-quest.json): pcWifiJoin (true), pcWifiMatch ("5pmY"), pcWifiConnectWaitSec (25).
+  Settings (playlist-quest.json): pcWifiJoin (true), pcWifiWhitelist (["5pmY", "3pKe"]), pcWifiConnectWaitSec (25),
+  pcWifiLeaveOther (true). -DryRun: scans and logs the decision, connects / disconnects nothing.
   Log: %TEMP%\loopsegments-quest-lantab.log ("Playlist Wi-Fi:" lines).
 #>
 [CmdletBinding()]
 param(
-    [int] $ScanTries = 3
+    [int] $ScanTries = 3,
+    [switch] $DryRun
 )
 
 Set-StrictMode -Version Latest
@@ -29,11 +43,63 @@ $ErrorActionPreference = 'Stop'
 
 function Write-PcWifi([string] $Message) { Write-QuestLog "Playlist Wi-Fi: $Message" }
 
+# No whitelisted AP joined: leave any other Wi-Fi (pcWifiLeaveOther), else stay on / go back to $Before.
+function Exit-NotJoined([string] $Why, [string] $Before) {
+    $dry = if ($DryRun) { ' (dry run: nothing changed)' } else { '' }
+    if (-not $Before) { Write-PcWifi "$Why - Wi-Fi not connected; left so.$dry"; exit 0 }
+    if ($cfg.pcWifiLeaveOther -eq $false) {
+        Write-PcWifi "$Why - staying on '$Before' (pcWifiLeaveOther=false).$dry"
+        if (-not $DryRun -and (Get-LoopSegmentsWifiState).Current -ne $Before) { [void](Invoke-LoopSegmentsNetsh wlan connect "name=$Before") }
+        exit 0
+    }
+    # Leaving the Wi-Fi is only safe when the iPhone can bring the hotspot up: else ask first.
+    $phone = @(Get-PlaylistIphoneHotspotAddresses)
+    if (-not $phone.Count) { $phone = @(Get-PlaylistIphoneUsbmuxDevices) }
+    if (-not $phone.Count) {
+        Write-PcWifi "$Why, and no iPhone answers over USB (not plugged in, locked, untrusted or USB service stuck) - waiting for Enter before disconnecting from '$Before'.$dry"
+        if ($DryRun) { exit 0 }
+        $noKeys = $true
+        try { $noKeys = [Console]::IsInputRedirected } catch {}
+        if ($noKeys) { Write-PcWifi "no keyboard in this window - staying on '$Before'."; exit 0 }
+        try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch {}
+        Write-Host ''
+        Write-Host "No whitelisted Wi-Fi ($($allow -join ', ')) joined and no iPhone answers over USB: leaving '$Before' would leave this PC and the Quest with no shared network." -ForegroundColor Yellow
+        Write-Host "Unlock / plug in the iPhone (tap Trust if it asks) to carry on by itself, or press Enter to disconnect from '$Before' anyway." -ForegroundColor Yellow
+        $next = (Get-Date).AddSeconds(5)
+        while ($true) {
+            $enter = $false
+            try {
+                while ([Console]::KeyAvailable) { if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::Enter) { $enter = $true } }
+            } catch {}
+            if ($enter) { Write-PcWifi "Enter pressed - disconnecting from '$Before'."; break }
+            if ((Get-Date) -ge $next) {
+                $phone = @(Get-PlaylistIphoneUsbmuxDevices)
+                if ($phone.Count) {
+                    Write-PcWifi "iPhone now answers over USB ($($phone -join ', ')) - staying on '$Before' until the hotspot step has the iPhone tether up."
+                    exit 0
+                }
+                $next = (Get-Date).AddSeconds(5)
+            }
+            Start-Sleep -Milliseconds 200
+        }
+    } else {
+        Write-PcWifi "$Why; iPhone answers ($($phone -join ', ')) - staying on '$Before' until the hotspot step has the iPhone tether up (then it disconnects; a carrier that blocks Hotspot leaves it on).$dry"
+        exit 0
+    }
+    $out = (Invoke-LoopSegmentsNetsh wlan disconnect) -join ' '
+    Start-Sleep -Seconds 6
+    $now = (Get-LoopSegmentsWifiState).Current
+    if ($now) { Write-PcWifi "Wi-Fi still on '$now' after disconnect ($($out.Trim()))." }
+    else { Write-PcWifi 'Wi-Fi disconnected.' }
+    exit 0
+}
+
 try {
     $cfg = Get-PlaylistQuestSettings
     if ($cfg.pcWifiJoin -eq $false) { Write-PcWifi 'off (pcWifiJoin=false).'; exit 0 }
-    $match = ([string]$cfg.pcWifiMatch).Trim()
-    if (-not $match) { Write-PcWifi 'no pcWifiMatch set - skipped.'; exit 0 }
+    $allow = @(Get-PlaylistPcWifiWhitelist -Settings $cfg)
+    if (-not $allow.Count) { Write-PcWifi 'pcWifiWhitelist is empty - skipped.'; exit 0 }
+    $match = $allow -join ' / '
     $waitSec = $script:PlaylistQuestDefaults.pcWifiConnectWaitSec
     try { $waitSec = [Math]::Max(5, [int]$cfg.pcWifiConnectWaitSec) } catch {}
 
@@ -42,14 +108,15 @@ try {
     . $lib
 
     $wifi = Get-LoopSegmentsWifiState
-    if ($wifi.Current -and $wifi.Current -like "*$match*") {
+    if (Test-PlaylistWifiWhitelisted -Name $wifi.Current -Whitelist $allow) {
         Write-PcWifi "already on '$($wifi.Current)' ($((@(Get-PlaylistPcWifiAddresses)) -join ', '))."
         exit 0
     }
-    $saved = @($wifi.Profiles | Where-Object { $_ -like "*$match*" })
+    $saved = @($wifi.Profiles | Where-Object { Test-PlaylistWifiWhitelisted -Name $_ -Whitelist $allow })
     # 5 GHz first: the 2.4 GHz twin is slower for the Quest's segment streams.
-    $saved = @($saved | Sort-Object -Stable { $_ -notmatch '(?i)5\s*g' })
-    if (-not $saved.Count) { Write-PcWifi "no saved Wi-Fi profile matching '*$match*' - staying on '$($wifi.Current)'."; exit 0 }
+    # Whitelist order first (earlier entry = preferred), then 5 GHz first within one entry.
+    $saved = @($saved | Sort-Object -Stable { $n = $_; @(0..($allow.Count - 1) | Where-Object { $n -like "*$($allow[$_])*" })[0] }, { $_ -notmatch '(?i)5\s*g' })
+    if (-not $saved.Count) { Exit-NotJoined "no saved Wi-Fi profile on the whitelist ($match)" $wifi.Current }
 
     # Hunt: the scan cache often misses a 5 GHz AP while connected elsewhere.
     $inRange = @()
@@ -61,9 +128,9 @@ try {
         if ($inRange.Count) { break }
     }
     if (-not $inRange.Count) {
-        Write-PcWifi "'*$match*' not in range after $ScanTries scan(s) ($($saved -join ', ')) - staying on '$($wifi.Current)'."
-        exit 0
+        Exit-NotJoined "no whitelisted AP ($match) in range after $ScanTries scan(s) (saved: $($saved -join ', '))" $wifi.Current
     }
+    if ($DryRun) { Write-PcWifi "dry run: would connect to '$($inRange[0])' (was '$($wifi.Current)')."; exit 0 }
 
     $before = $wifi.Current
     foreach ($p in $inRange) {
@@ -93,10 +160,7 @@ try {
         if ($accepted) { Write-PcWifi "'$p' connected but gave no IPv4 in $waitSec s." }
         elseif ($refusal) { Write-PcWifi "'$p' refused: $refusal" }
     }
-    if ($before) {
-        Write-PcWifi "could not join '*$match*' - back to '$before'."
-        [void](Invoke-LoopSegmentsNetsh wlan connect "name=$before")
-    }
+    Exit-NotJoined "could not join a whitelisted AP ($match)" $before
 } catch {
     Write-PcWifi "skipped ($($_.Exception.Message))."
 }

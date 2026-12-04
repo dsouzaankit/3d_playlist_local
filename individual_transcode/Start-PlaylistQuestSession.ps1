@@ -84,7 +84,7 @@ try {
         Write-Host 'Quest session: off (session=false).'
         return
     }
-    # PC Wi-Fi first (preferred AP, pcWifiMatch "5pmY", when in range), in this window and waited for
+    # PC Wi-Fi first (a whitelisted AP, pcWifiWhitelist "5pmY" / "3pKe", when one is in range), in this window and waited for
     # (about 15 s scan + up to pcWifiConnectWaitSec), so the session's network checks see where it ends up.
     $wifiScript = Join-Path $PSScriptRoot 'quest\Connect-PlaylistPcWifi.ps1'
     if (Test-Path -LiteralPath $wifiScript -PathType Leaf) {

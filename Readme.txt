@@ -211,13 +211,22 @@ Run sequence:
 #   A new workflow start stops any such helper first (log: "stopped the last quit's history helper"), so it cannot
 #   close the new run's control page / Quest Browser or switch Wi-Fi off mid-run; the new run's quit cleans instead.
 #   Off: $env:PLAYLIST_QUEST_SESSION='0', or "session": false in individual_transcode\quest\playlist-quest.json.
-#   PC Wi-Fi: first, the workflow window joins the saved Wi-Fi matching pcWifiMatch ("5pmY", 5 GHz first) when it is
-#     in range (scans up to 3 times; netsh, saved profiles only; no IPv4 within 25 s = back to the previous Wi-Fi; not in
-#     range = stays put). individual_transcode\quest\Connect-PlaylistPcWifi.ps1, using Loop Segments'
-#     windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
-#     Why 5pmY rather than any router in range: mDNS works on it (the Quest resolves <COMPUTERNAME>.local there; see
-#     the mDNS check below), and we have its admin credentials, so its settings (channel, client isolation, reboot)
-#     are ours to fix. On an unknown router either can fail: mDNS / client-to-client traffic is often blocked, and
+#   PC Wi-Fi: first, the workflow window joins a saved Wi-Fi on the router whitelist, pcWifiWhitelist (["5pmY",
+#     "3pKe"]: text in the profile name / SSID, in preference order, 5 GHz first within one) when one is in range (scans
+#     up to 3 times; netsh, saved profiles only). Already on one: nothing. Not joined (none in range, no saved one, or no IPv4
+#     within 25 s): the PC's Wi-Fi disconnects from the other router it is on, so the Quest uses the iPhone hotspot
+#     (Ethernet is not touched). When the iPhone answers over USB (pymobiledevice3 usbmux list, or the tether is up),
+#     the disconnect waits for the hotspot step below: it happens once the iPhone tether is up (172.20.10.x on this
+#     PC), which proves Personal Hotspot really is on - a carrier that blocks Hotspot leaves the PC on that Wi-Fi
+#     (log: "tether never came up ... staying on Wi-Fi"). When the iPhone does not answer (not plugged in, locked,
+#     untrusted, USB service stuck), the window waits, since leaving would strand the PC and the Quest with no shared
+#     network (and the PC with no Wi-Fi internet: pCloud P: included): Enter disconnects now; unlocking / plugging in
+#     the iPhone (checked every ~5 s) hands over to the hotspot step. No keyboard (input redirected): stays on it. "pcWifiLeaveOther": false
+#     stays on / goes back to the other Wi-Fi instead. individual_transcode\quest\Connect-PlaylistPcWifi.ps1 (-DryRun logs the decision only), using
+#     Loop Segments' windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
+#     Why a whitelist rather than any router in range: on these APs mDNS works (the Quest resolves <COMPUTERNAME>.local
+#     there; see the mDNS check below, done on 5pmY), and we have their admin credentials, so their settings (channel,
+#     client isolation, reboot) are ours to fix. Add an AP to pcWifiWhitelist only when both hold for it. On an unknown router either can fail: mDNS / client-to-client traffic is often blocked, and
 #     nothing there can be changed. mDNS is how the PC learns the Quest's wireless-debugging port, which is random and
 #     changes after Wi-Fi off or a reboot (adb mdns services -> _adb-tls-connect._tcp, quest_tools lib\QuestAdb.ps1;
 #     before that it tries the last address and port that worked). Client isolation off is needed for that lookup and
@@ -231,9 +240,13 @@ Run sequence:
 #     over USB the PC can only start an app - why no built-in iOS app can, and the automation workarounds: Loop
 #     Segments windows\README.md, "iPhone USB tethering"); as soon as the Quest shows on
 #     adb over the hotspot the phone goes to the Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s; stops when
-#     the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to the
-#     pcWifiMatch AP (5pmY; the Quest stays on that AP and reaches the PC there; internet routing is left to Windows).
+#     the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to an
+#     AP on pcWifiWhitelist (5pmY, 3pKe; the Quest stays on that AP and reaches the PC there; routing is left to Windows).
 #     Any other Wi-Fi or Ethernet does not stop it. Off: "hotspotScreen": false.
+#     Log "hotspot screen - no iPhone on USB - but Windows still lists the iPhone": the shortcut never reached the
+#     phone (pymobiledevice3 usbmux list is []). Usually the phone was locked (iOS blocks USB data until unlocked):
+#     unlock it, tap Trust with the passcode if it asks. Still not listed: admin PowerShell
+#     Restart-Service 'Apple Mobile Device Service', then replug.
 #   Details: individual_transcode\quest\README.md (workflow session, Session Control tile, End session, settings).
 #   Where things live: every playlist piece is in this repo, individual_transcode\quest\ (session start, End
 #     session, the Space / Enter key sender, its control page tiles PlaylistControlTiles.ps1, its settings
