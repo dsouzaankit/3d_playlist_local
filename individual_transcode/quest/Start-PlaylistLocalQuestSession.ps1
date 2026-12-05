@@ -79,15 +79,15 @@ if ($CleanupWhenGone) {
 
 if ($HotspotScreen) {
     $ps1 = Get-PlaylistHotspotScreenScript
+    $cfgHs = Get-PlaylistQuestSettings
     $wait = $script:PlaylistQuestDefaults.hotspotScreenQuestWaitSec
-    try { $wait = [Math]::Max(0, [int](Get-PlaylistQuestSettings).hotspotScreenQuestWaitSec) } catch {}
+    try { $wait = [Math]::Max(0, [int]$cfgHs.hotspotScreenQuestWaitSec) } catch {}
     Write-QuestLog "Playlist session: hotspot screen - running $ps1 (Quest wait $wait s)."
     $p = Start-QuestHiddenProcess -Pwsh (Get-QuestPwshExe) -Script $ps1 -Arguments @('-NoWaitEnter', '-QuestWaitSec', "$wait")
     # Postponed from the Wi-Fi step (Connect-PlaylistPcWifi.ps1): move this PC's Wi-Fi onto the iPhone
     # hotspot (its saved profile; Connect-PlaylistPcWifiToIphone) once that SSID is in range. That proves
     # Personal Hotspot really is on, which the shortcut cannot (a carrier may block it): until then the PC
     # keeps the Wi-Fi it is on. Not on a whitelisted AP (step 1e skips this mode there).
-    $cfgHs = Get-PlaylistQuestSettings
     $joinWifi = $false
     $phoneWifi = ''
     $before = ''

@@ -205,9 +205,9 @@ function Get-PlaylistIphoneWifiProfiles {
     $names = @($DeviceNames | Where-Object { $_ } | ForEach-Object { & $norm ($_ -replace '\s*\([^()]*\)$', '') })
     $byName = @($Profiles | Where-Object { $names -contains (& $norm $_) })
     if ($byName.Count) { return $byName }
-    $pat = [string](Get-PlaylistQuestSettings).pcWifiIphoneHotspot
-    if (-not $pat.Trim()) { return @() }
-    return @($Profiles | Where-Object { $_ -like "*$($pat.Trim())*" })
+    $pat = ([string](Get-PlaylistQuestSettings).pcWifiIphoneHotspot).Trim()
+    if (-not $pat) { return @() }
+    return @($Profiles | Where-Object { $_ -like "*$pat*" })
 }
 
 # Put this PC's Wi-Fi on the iPhone hotspot when its SSID is in range: one scan, then netsh connect and

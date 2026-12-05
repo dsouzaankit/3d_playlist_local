@@ -47,7 +47,8 @@ $ErrorActionPreference = 'Stop'
 
 function Write-PcWifi([string] $Message) { Write-QuestLog "Playlist Wi-Fi: $Message" }
 
-# No whitelisted AP joined: leave any other Wi-Fi (pcWifiLeaveOther), else stay on / go back to $Before.
+# No whitelisted AP joined: onto the iPhone hotspot's Wi-Fi when it is in range, else leave any other
+# Wi-Fi once the iPhone can bring the hotspot up (pcWifiLeaveOther); pcWifiLeaveOther=false: stay on / back to $Before.
 function Exit-NotJoined([string] $Why, [string] $Before) {
     $dry = if ($DryRun) { ' (dry run: nothing changed)' } else { '' }
     if ($Before -and $cfg.pcWifiLeaveOther -eq $false) {
