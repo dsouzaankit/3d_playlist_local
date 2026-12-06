@@ -524,7 +524,7 @@ function Resolve-TemplatePath {
     if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
         return [System.IO.Path]::GetFullPath($ExplicitPath)
     }
-    $fisheyeCandidate = Join-Path $ScriptDir 'StreamTo3D.fisheye_temp.template.avs'
+    $fisheyeCandidate = Join-Path $ScriptDir 'passthrough_sbs.template.avs'
     if (Test-Path -LiteralPath $fisheyeCandidate) {
         return [System.IO.Path]::GetFullPath($fisheyeCandidate)
     }

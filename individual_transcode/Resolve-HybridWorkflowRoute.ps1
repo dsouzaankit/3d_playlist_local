@@ -764,7 +764,7 @@ function Export-FlatPassthroughAvsFromTemplate {
       Build a flat Full-SBS AVS for one clip.
       Prefers StreamTo3D.gui.template.avs (StreamTo3D GUI output, 2D->3D) with its DirectShowSource paths
       and fps vars swapped per clip (StreamTo3DGuiTemplate.ps1). Falls back to the passthrough
-      StreamTo3D.fisheye_temp.template.avs when the GUI template is missing, the clip is already full SBS,
+      passthrough_sbs.template.avs when the GUI template is missing, the clip is already full SBS,
       or -PassthroughOnly: placeholder StreamTo3D_input.mp4 -> source media; mono/narrow frames are
       StackHorizontal-duplicated to SBS; no fps=/convertfps (graph FRC blends); AssumeFPS tags integer CFR for QSV.
     #>
@@ -787,7 +787,7 @@ function Export-FlatPassthroughAvsFromTemplate {
         if ([string]::IsNullOrWhiteSpace($scriptDir)) {
             $scriptDir = [System.IO.Path]::GetDirectoryName($MyInvocation.MyCommand.Path)
         }
-        $TemplatePath = Join-Path $scriptDir 'StreamTo3D.fisheye_temp.template.avs'
+        $TemplatePath = Join-Path $scriptDir 'passthrough_sbs.template.avs'
     }
     $templateFull = [System.IO.Path]::GetFullPath($TemplatePath)
     if (-not (Test-Path -LiteralPath $templateFull -PathType Leaf)) {

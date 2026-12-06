@@ -156,7 +156,7 @@
   (e.g. LR_180_FISHEYE -> 3d_op_%02d_LR_180_FISHEYE.mkv, Full_SBS -> 3d_op_%02d_Full_SBS.mkv).
   Empty keeps legacy 3d_op_%02d.mkv. See https://skybox.xyz/support/How-to-Adjust-2D&3D&VR-Video-Formats
   -ContextMenu with an empty suffix defaults to Full_SBS. Non-.avs context-menu inputs are wrapped through
-  StreamTo3D.fisheye_temp.template.avs (StackHorizontal SBS) before ffmpeg.
+  passthrough_sbs.template.avs (StackHorizontal SBS) before ffmpeg.
 #>
 [CmdletBinding()]
 param(

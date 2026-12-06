@@ -1,6 +1,6 @@
 # Hybrid batch: per clip choose flat (template AVS passthrough/SBS stack) or fisheye (prepare + chase)
 # Per-clip flat vs fisheye vs as-is using resolution/bitrate/codec rules from Resolve-HybridWorkflowRoute.ps1.
-# Flat -> StreamTo3D.gui.template.avs (StreamTo3D GUI output; source paths + fps swapped per clip), else passthrough StreamTo3D.fisheye_temp.template.avs
+# Flat -> StreamTo3D.gui.template.avs (StreamTo3D GUI output; source paths + fps swapped per clip), else passthrough_sbs.template.avs
 # Fisheye -> prepare/chase
 # Both multiplex DLNA segments to ...\hybrid\ (Skybox Full_SBS / LR_180_FISHEYE); only latest two 3d_op_*.mkv kept.
 # Same timeout / Space pause / Enter cancel / live-queue / resume rules as fisheye batch.

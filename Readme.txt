@@ -520,7 +520,7 @@ Run sequence:
 #     flat    -> Per-clip .avs from individual_transcode\StreamTo3D.gui.template.avs (StreamTo3D GUI
 #               2D->3D / MDepan; see "StreamTo3D GUI template" below), source path + fps filled in.
 #               Already full SBS (w >= 2h-8) or no GUI template -> passthrough
-#               StreamTo3D.fisheye_temp.template.avs: DirectShowSource + AssumeFPS integer + StackHorizontal if 2D.
+#               passthrough_sbs.template.avs: DirectShowSource + AssumeFPS integer + StackHorizontal if 2D.
 #               then Run-TranscodeFfmpeg -SegmentNameSuffix Full_SBS -OutputDirectory ...\hybrid
 #   Minute segments multiplexed to one folder (Skybox tokens): ...\hybrid\3d_op_%02d_Full_SBS.mkv /
 #     ...\hybrid\3d_op_%02d_LR_180_FISHEYE.mkv / ...\hybrid\3d_op_%02d_LR_180.mkv (as-is). Suffix switches keep the prior pair until the new encode
@@ -556,7 +556,7 @@ Run sequence:
 #     Overwrites individual_transcode\StreamTo3D.gui.template.avs; the next run uses it.
 #     -TemplateOutPath '<path>.avs' writes elsewhere (the workflow only reads individual_transcode\).
 #     No DirectShowSource path, no AssumeFPS(num,den), or no numeric fps value -> error; current template kept.
-#   Skipped (passthrough StreamTo3D.fisheye_temp.template.avs instead): template missing (warning),
+#   Skipped (passthrough_sbs.template.avs instead): template missing (warning),
 #     clip already full SBS (w >= 2h-8), or -PassthroughOnly on Export-FlatPassthroughAvsFromTemplate /
 #     Export-AvsFromFisheyeTemplate.
 
