@@ -836,5 +836,7 @@ function Export-FlatPassthroughAvsFromTemplate {
     [IO.File]::WriteAllText($avsOutFull, $avsContent, [Text.UTF8Encoding]::new($false))
     Write-Host ("Exported flat AVS ({0}x '{1}' -> media; fps {2}/{3}): {4}" -f `
         $count, $placeholder, $fpsNum, $fpsDen, $avsOutFull)
+    $why = if ($PassthroughOnly) { '-PassthroughOnly' } else { Get-StreamTo3DGuiSkipReason }
+    Write-AvsTemplateChoice -TemplatePath $templateFull -Reason $why
     return $avsOutFull
 }

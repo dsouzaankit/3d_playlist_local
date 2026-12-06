@@ -108,15 +108,17 @@ function Export-StreamTo3DGuiAvs {
         [int] $Height = 0,
         [string] $GuiTemplatePath = ''
     )
+    $script:StreamTo3DGuiSkipReason = ''
     if ([string]::IsNullOrWhiteSpace($GuiTemplatePath)) {
         $GuiTemplatePath = Resolve-StreamTo3DGuiTemplatePath
     }
     if ([string]::IsNullOrWhiteSpace($GuiTemplatePath)) {
         Write-Warning ("StreamTo3D GUI template missing ({0} in individual_transcode); using passthrough template." -f $script:StreamTo3DGuiTemplateLeaf)
+        $script:StreamTo3DGuiSkipReason = "$($script:StreamTo3DGuiTemplateLeaf) missing"
         return $null
     }
     if (Test-StreamTo3DSbsFrame -Width $Width -Height $Height) {
-        Write-Host ("Already full SBS ({0}x{1}): passthrough template, not StreamTo3D GUI 2D->3D." -f $Width, $Height)
+        $script:StreamTo3DGuiSkipReason = "already full SBS ${Width}x${Height}"
         return $null
     }
 
@@ -153,5 +155,27 @@ function Export-StreamTo3DGuiAvs {
     }
     [IO.File]::WriteAllText($avsOutFull, $out, [Text.UTF8Encoding]::new($false))
     Write-Host ("Exported StreamTo3D GUI AVS (source + fps {0}/{1}, Prefetch {2}): {3}" -f $FpsNum, $FpsDen, $prefetchNote, $avsOutFull)
+    Write-AvsTemplateChoice -TemplatePath $GuiTemplatePath -Reason 'StreamTo3D GUI 2D->3D'
     return $avsOutFull
+}
+
+function Get-StreamTo3DGuiSkipReason {
+    <# Why the last Export-StreamTo3DGuiAvs call returned $null ('' if it did not). #>
+    if ($null -eq $script:StreamTo3DGuiSkipReason) { return '' }
+    return [string]$script:StreamTo3DGuiSkipReason
+}
+
+function Write-AvsTemplateChoice {
+    <#
+    .SYNOPSIS
+      One console line per clip naming the AVS template used and why. The hybrid batch echoes this
+      line from the fisheye prepare log (pattern '^AVS template: '), so keep the prefix.
+    #>
+    param(
+        [Parameter(Mandatory = $true)] [string] $TemplatePath,
+        [string] $Reason = ''
+    )
+    $leaf = [System.IO.Path]::GetFileName($TemplatePath)
+    $note = if ([string]::IsNullOrWhiteSpace($Reason)) { '' } else { " ($Reason)" }
+    Write-Host "AVS template: $leaf$note"
 }

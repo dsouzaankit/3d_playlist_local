@@ -690,6 +690,8 @@ function Export-AvsFromFisheyeTemplate {
     }
     [IO.File]::WriteAllText($AvsOutFullPath, $avsContent, [Text.UTF8Encoding]::new($false))
     Write-Host "Exported AVS ($count x '$placeholder' -> frag path; fps ${fpsNum}/${fpsDen}): $AvsOutFullPath"
+    $why = if ($PassthroughOnly) { '-PassthroughOnly' } else { Get-StreamTo3DGuiSkipReason }
+    Write-AvsTemplateChoice -TemplatePath $TemplatePath -Reason $why
 }
 
 function ConvertTo-QsvIntegerFrameRateFraction {
@@ -1584,7 +1586,10 @@ try {
     Write-Host "Fisheye root:   $fisheyeOutputRootFull"
     Write-Host "Mezzanine:      $fragFile (av1_qsv ${MezzanineVideoBitrateMbps}M pass 1)"
     Write-Host "AVS output:     $avsFile"
-    Write-Host "Template:       $TemplatePath"
+    $guiTemplateNote = Resolve-StreamTo3DGuiTemplatePath -ScriptDir $thisScriptDir
+    if ([string]::IsNullOrWhiteSpace($guiTemplateNote)) { $guiTemplateNote = '(missing)' }
+    Write-Host "GUI template:   $guiTemplateNote"
+    Write-Host "Fallback tmpl:  $TemplatePath (already full SBS / GUI template missing)"
     Write-Host "V360 script:    $FisheyeV360Script"
     if ($runAutoChase) {
         if ($ChaseSync) {

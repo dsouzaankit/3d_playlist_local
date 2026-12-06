@@ -576,6 +576,11 @@ Run sequence:
 #   Skipped (passthrough_sbs.template.avs instead): template missing (warning),
 #     clip already full SBS (w >= 2h-8), or -PassthroughOnly on Export-FlatPassthroughAvsFromTemplate /
 #     Export-AvsFromFisheyeTemplate.
+#   Console: one line per clip names the template used and why (Write-AvsTemplateChoice), e.g.
+#     AVS template: StreamTo3D.gui.template.avs (StreamTo3D GUI 2D->3D)
+#     AVS template: passthrough_sbs.template.avs (already full SBS 2560x720 | StreamTo3D.gui.template.avs missing | -PassthroughOnly)
+#     Flat / context menu: printed in that console. Fisheye: in the prepare window / log; the hybrid batch
+#     echoes it from the hidden prepare log (first 15 min of the clip). Prepare header lists both templates.
 
 # =============================================================================
 # FISHEYE workflow (v360 mezzanine; StreamTo3D GUI template AVS, not the GUI app; no op_logs / ProgramData AVS)

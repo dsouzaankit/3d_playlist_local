@@ -355,6 +355,35 @@ function Get-BatchPrepareLogTailText {
     return Get-PrepareLogTailText -StdOutPath $StdOutPath -MaxChars $MaxChars
 }
 
+function Get-PrepareLogAvsTemplateLine {
+    <#
+    .SYNOPSIS
+      The 'AVS template: ...' line (Write-AvsTemplateChoice) from the start of a prepare log, or ''.
+      Reads the head (the line is written before pass-2 starts), shared so the child keeps writing.
+    #>
+    param(
+        [string] $StdOutPath,
+        [int] $MaxBytes = 262144
+    )
+    if ([string]::IsNullOrWhiteSpace($StdOutPath) -or -not (Test-Path -LiteralPath $StdOutPath -PathType Leaf)) {
+        return ''
+    }
+    try {
+        $fs = [System.IO.File]::Open($StdOutPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+            ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+        try {
+            $buf = New-Object byte[] ([int][Math]::Min([int64]$MaxBytes, $fs.Length))
+            $n = $fs.Read($buf, 0, $buf.Length)
+        } finally {
+            $fs.Dispose()
+        }
+        $text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $n)
+        $m = [regex]::Match($text, '(?m)^AVS template: [^\r\n]+')
+        if ($m.Success) { return $m.Value.Trim() }
+    } catch { }
+    return ''
+}
+
 function Get-BatchPrepareFinishedMarkerPath {
     param([string] $StdOutPath)
     return "$StdOutPath.finished"
@@ -592,7 +621,20 @@ function Wait-FisheyeBatchProcessOrEnterCancel {
     $handoffSw = [System.Diagnostics.Stopwatch]::StartNew()
     $warnedNoConsole = $false
     $processGoneAt = $null
+    # Echo the child's 'AVS template: ...' line once (prepare runs hidden; its output is only in the log).
+    $avsTemplateEchoed = [string]::IsNullOrWhiteSpace($StdOutPath)
+    $avsTemplateSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $avsTemplateTotalSw = [System.Diagnostics.Stopwatch]::StartNew()
     while ($true) {
+        # Stop looking after 15 min (flat / as-is child logs never have the line; flat prints it in this console).
+        if (-not $avsTemplateEchoed -and $avsTemplateTotalSw.Elapsed.TotalSeconds -lt 900 -and $avsTemplateSw.Elapsed.TotalSeconds -ge 2) {
+            $avsTemplateLine = Get-PrepareLogAvsTemplateLine -StdOutPath $StdOutPath
+            if ($avsTemplateLine) {
+                Write-Host $avsTemplateLine
+                $avsTemplateEchoed = $true
+            }
+            $avsTemplateSw.Restart()
+        }
         if ($PrepareWaitMode -ne 'Sync') {
             $pollEnterCancel = $false
             if (Get-Command Invoke-BatchConsoleControlPoll -ErrorAction SilentlyContinue) {
