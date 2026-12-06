@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Fisheye v360 mezzanine export (fragmented MP4, playable while encoding).
-  Flat = one fisheye eye; SBS = L/R hstack. Defaults: native eye, lanczos v360, av1_qsv 50M mezzanine (preset medium).
+  Flat = one fisheye eye; SBS = L/R hstack. Defaults: native eye capped at 1920, lanczos v360, av1_qsv 50M mezzanine (preset medium).
 
 .EXAMPLE
   .\Run-FisheyeV360.ps1 -LiteralPath "D:\clip.mp4" -DryRun
@@ -18,7 +18,8 @@ param(
     [double] $SsSec = 0,
     [int] $DurationSec = 0,
     [int] $FisheyeEyeSize = 0,
-    [int] $FisheyeMaxEyeSize = 0,
+    # Largest eye in px; 0 = no cap. 1920 keeps 4K sources near real time (a native 3840 eye ran ~0.37x).
+    [int] $FisheyeMaxEyeSize = 1920,
     [double] $FisheyeInputHFov = 90,
     [double] $FisheyeInputVFov = -1,
     [double] $FisheyeOutputHFov = 180,

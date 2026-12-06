@@ -89,6 +89,9 @@ Run sequence:
 #     sibling slot, and carries av1_qsv without MP4 brand/moov pain. Pass-1 mezzanine stays
 #     fragmented .fisheye.frag.mp4 so the file can grow while chase reads it. Prefer MP4 for
 #     phone/progressive export (ios_3d_loop_segments), not Skybox PC DLNA slots.
+#   Pass-1 fisheye eye is capped at 1920 px (Run-FisheyeV360.ps1 -FisheyeMaxEyeSize; 0 = native).
+#     A native 3840 eye from a 4K source ran ~0.37x; pass-2 chase then catches the mezzanine edge
+#     and 3d_op_* segments come out shorter than 60s.
 #   Run start (all 3): Ensure-DlnaSegmentRoot -Force recreates empty flat/fisheye/hybrid/fisheye_temp
 #     trees and restores any <sha256>.tmp media and .avs (via .dlna_obf_map.json) from a prior quit.
 #     Also starts the Skybox PC client if it is idle (locate exe / Steam, hide to tray, wait for
