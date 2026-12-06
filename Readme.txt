@@ -537,8 +537,7 @@ Run sequence:
 # =============================================================================
 # A StreamTo3D GUI output .avs with placeholders; used by hybrid flat, the context-menu Full-SBS wrap
 # and fisheye pass-2 (StreamTo3DGuiTemplate.ps1). Needs a licensed StreamTo3D install (plugins load from
-# C:\Program Files\StreamTo3D\tools). Gitignored: the script is StreamTo3D's (IWAHDK LTD) — keep it local,
-# never commit it to this public repo; build your own from your GUI output.
+# C:\Program Files\StreamTo3D\tools).
 #   Placeholders filled per clip:
 #     __STREAMTO3D_SOURCE__    every DirectShowSource("...") path -> clip (fisheye: mezzanine) path
 #     __STREAMTO3D_FPS_NUM__   GUI fps numerator variable (first AssumeFPS arg) -> ffprobe rate num
