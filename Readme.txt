@@ -94,6 +94,13 @@ Run sequence:
 #     and 3d_op_* segments come out shorter than 60s.
 #   Only the av1_qsv encode uses the GPU. Decoding (no -hwaccel; pass-2 reads through AviSynth)
 #     and the v360 fisheye filter (no GPU version in ffmpeg) run on the CPU.
+#   Moving v360 to the GPU (not done): the StreamTo3D ffmpeg is the "essentials" build - no libplacebo,
+#     Vulkan or *_opencl filters, and opening an OpenCL device fails. Options, all needing a "full" build:
+#       1. libplacebo filter + custom GLSL flat->fisheye shader (Vulkan); with -hwaccel qsv decode the
+#          frames stay on the GPU through av1_qsv. Preferred.
+#       2. remap_opencl with a per-clip precomputed map (needs a working Intel OpenCL driver).
+#     Alternative without ffmpeg: project flat video in the Quest XR page (WebGL) - skips pass 1,
+#     but Skybox needs baked fisheye files.
 #   Run start (all 3): Ensure-DlnaSegmentRoot -Force recreates empty flat/fisheye/hybrid/fisheye_temp
 #     trees and restores any <sha256>.tmp media and .avs (via .dlna_obf_map.json) from a prior quit.
 #     Also starts the Skybox PC client if it is idle (locate exe / Steam, hide to tray, wait for
