@@ -302,7 +302,9 @@ Run sequence:
 #   Phone LAN page: when the workflow runs from a copy on the Loop Segments companion's phone mount (L:\archive\...;
 #     the drive letter of an rclone.exe "mount loopsegments:..." process), the session also opens the phone LAN page
 #     (pcloud_web_companion\lan_config.json) on the headset like the companion's Open on Quest, after the control
-#     page and before the XR page. Off: "companionLanPage": false.
+#     page and before the XR page. Off: "companionLanPage": false. Its origin is in quest_tools' shared origin list,
+#     so every quit (natural end, End session, the companion's quit, the after-quit helper) closes its tabs and
+#     deletes its history; an open still pending at quit is stopped first so it cannot reopen the page after that.
 #   Details: individual_transcode\quest\README.md (workflow session, Session Control tile, End session, settings).
 #   Where things live: every playlist piece is in this repo, individual_transcode\quest\ (session start, End
 #     session, the Space / Enter key sender, its control page tiles PlaylistControlTiles.ps1, its settings
