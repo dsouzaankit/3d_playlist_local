@@ -539,9 +539,12 @@ Run sequence:
 #   Added line before Prefetch: AssumeFPS(Last, Round(FrameRate(Last)), 1) — integer CFR for av1_qsv.
 #   Everything else (depth, output layout, 16:9 crop, scene-change, threads) is the GUI's own settings;
 #     e.g. the 16:9 crop turns 640x480 into 1280x360 SBS.
-#   Rebuild after changing GUI settings (save one GUI output .avs, then):
+#   Rebuild after changing GUI settings (save one GUI output .avs, then from P:\all_scripts\3d_playlist_local):
 #     . .\individual_transcode\StreamTo3DGuiTemplate.ps1
 #     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
+#     Overwrites individual_transcode\StreamTo3D.gui.template.avs; the next run uses it.
+#     -TemplateOutPath '<path>.avs' writes elsewhere (the workflow only reads individual_transcode\).
+#     No DirectShowSource path, no AssumeFPS(num,den), or no numeric fps value -> error; current template kept.
 #   Skipped (passthrough StreamTo3D.fisheye_temp.template.avs instead): template missing (warning),
 #     clip already full SBS (w >= 2h-8), or -PassthroughOnly on Export-FlatPassthroughAvsFromTemplate /
 #     Export-AvsFromFisheyeTemplate.
