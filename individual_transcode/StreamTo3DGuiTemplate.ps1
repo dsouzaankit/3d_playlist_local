@@ -9,7 +9,8 @@
     __STREAMTO3D_FPS_DEN__   the GUI's fps denominator variable (second AssumeFPS argument)
   plus one added line before Prefetch that tags integer CFR for av1_qsv.
   Per clip, Export-StreamTo3DGuiAvs fills the placeholders: source path, and the clip's ffprobe
-  rate (so the GUI's fps=/convertfps=true resample is a no-op, not a DirectShow FRC blend).
+  rate (so the GUI's fps=/convertfps=true resample is a no-op, not a DirectShow FRC blend), and
+  rewrites Prefetch(...) to this PC's logical CPU count ($env:STREAMTO3D_PREFETCH overrides).
 
   To use new GUI settings, save a GUI output and run once:
     . .\StreamTo3DGuiTemplate.ps1
@@ -21,6 +22,16 @@ $script:StreamTo3DSourcePlaceholder = '__STREAMTO3D_SOURCE__'
 $script:StreamTo3DFpsNumPlaceholder = '__STREAMTO3D_FPS_NUM__'
 $script:StreamTo3DFpsDenPlaceholder = '__STREAMTO3D_FPS_DEN__'
 $script:StreamTo3DCfrTag = 'Last = AssumeFPS(Last, Max(5, Min(120, Round(FrameRate(Last)))), 1) '
+
+function Get-StreamTo3DPrefetchThreads {
+    <# AviSynth Prefetch thread count: $env:STREAMTO3D_PREFETCH (1-256) if set, else this PC's logical CPU count. #>
+    $n = 0
+    if ([int]::TryParse([string]$env:STREAMTO3D_PREFETCH, [ref]$n) -and $n -ge 1 -and $n -le 256) { return $n }
+    if (-not [string]::IsNullOrWhiteSpace($env:STREAMTO3D_PREFETCH)) {
+        Write-Warning "STREAMTO3D_PREFETCH='$($env:STREAMTO3D_PREFETCH)' is not 1-256; using the logical CPU count."
+    }
+    return [Math]::Max(1, [Environment]::ProcessorCount)
+}
 
 function Resolve-StreamTo3DGuiTemplatePath {
     <# Returns the GUI template path when present, else $null. #>
@@ -125,12 +136,22 @@ function Export-StreamTo3DGuiAvs {
     $out = $out.Replace($script:StreamTo3DFpsNumPlaceholder, [string]$FpsNum)
     $out = $out.Replace($script:StreamTo3DFpsDenPlaceholder, [string]$FpsDen)
 
+    # The GUI writes a fixed thread count (Prefetch(4)). StreamTo3D's filters are CPU-only, so use every
+    # logical CPU of this PC: 8-thread Core Ultra 7 258V went 0.76x (4) -> 1.09x (8); 12 was no better.
+    $prefetchThreads = Get-StreamTo3DPrefetchThreads
+    $prefetchRegex = [regex]'(?<![\w.])Prefetch\s*\(\s*[^)]*\)'
+    $prefetchNote = 'none in template'
+    if ($prefetchRegex.IsMatch($out)) {
+        $out = $prefetchRegex.Replace($out, "Prefetch($prefetchThreads)")
+        $prefetchNote = [string]$prefetchThreads
+    }
+
     $avsOutFull = [System.IO.Path]::GetFullPath($AvsOutFullPath)
     $outDir = [System.IO.Path]::GetDirectoryName($avsOutFull)
     if (-not (Test-Path -LiteralPath $outDir)) {
         New-Item -ItemType Directory -Path $outDir -Force | Out-Null
     }
     [IO.File]::WriteAllText($avsOutFull, $out, [Text.UTF8Encoding]::new($false))
-    Write-Host ("Exported StreamTo3D GUI AVS (source + fps {0}/{1}): {2}" -f $FpsNum, $FpsDen, $avsOutFull)
+    Write-Host ("Exported StreamTo3D GUI AVS (source + fps {0}/{1}, Prefetch {2}): {3}" -f $FpsNum, $FpsDen, $prefetchNote, $avsOutFull)
     return $avsOutFull
 }

@@ -109,6 +109,23 @@ Run sequence:
 #     Shaders go to %TEMP%\3d_playlist_local_fisheye_shaders\<sha256 of output path>.glsl (no clip names),
 #     pruned after 2 days. Frames still round-trip Vulkan -> system memory -> QSV (no Vulkan/QSV
 #     zero-copy on Windows). Run-TranscodeFfmpeg.ps1 -Fisheye (direct .avs fisheye) still uses CPU v360.
+#   Pass-2 CPU use (StreamTo3D/AviSynth runs inside the segment-export ffmpeg; its filters - MVTools, DePan,
+#     MaskTools - are CPU-only, so pass 2 is CPU-bound while the GPU idles). Two fixes, both PC agnostic:
+#     1. Prefetch = logical CPU count: Export-StreamTo3DGuiAvs (StreamTo3DGuiTemplate.ps1) rewrites the GUI's
+#        fixed Prefetch(4) per clip to [Environment]::ProcessorCount (env STREAMTO3D_PREFETCH 1-256 overrides).
+#     2. EcoQoS off (individual_transcode\Set-FfmpegCpuPlacement.ps1, env FFMPEG_CPU_PLACEMENT highqos|off):
+#        right after Start-Process, segment exports (Run-TranscodeFfmpeg.ps1) and pass 1 (Run-FisheyeV360.ps1)
+#        opt out of Windows power throttling. Without it "Balanced" kept the work on the efficiency cores.
+#        Affinity is never changed. Per process only, no system setting. Each launch logs "CPU placement (...)".
+#     Core Ultra 7 258V (4 P + 4 LP-E), 20s of a 1920 fisheye eye, av1_qsv pass-2 settings:
+#       Prefetch 4, default ......................... 0.50x (4 E-cores at 100%, P-cores idle)
+#       Prefetch 4, pinned to P-cores ............... 0.80x (E-cores idle)
+#       Prefetch 4, EcoQoS off ...................... 0.76x
+#       Prefetch 8, EcoQoS off (current) ............ 1.09-1.11x, all 8 cores 100%  (60s segment ~55s)
+#       Prefetch 12, EcoQoS off ..................... 1.02x (more threads than CPUs does not help)
+#     Pass 1 (GPU remap) also needs a little CPU for decode, so live pass 2 lands slightly under that.
+#   Portability of the GPU remap: -GpuFfmpeg / FISHEYE_GPU_FFMPEG point at any full ffmpeg; the StreamFab /
+#     Virtual Desktop paths are only extra candidates, each probed, and a PC without Vulkan falls back to CPU v360.
 #   Run start (all 3): Ensure-DlnaSegmentRoot -Force recreates empty flat/fisheye/hybrid/fisheye_temp
 #     trees and restores any <sha256>.tmp media and .avs (via .dlna_obf_map.json) from a prior quit.
 #     Also starts the Skybox PC client if it is idle (locate exe / Steam, hide to tray, wait for

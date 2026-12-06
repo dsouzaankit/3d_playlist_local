@@ -248,6 +248,10 @@ if (Test-Path -LiteralPath $leafFfmpegControlScript -PathType Leaf) {
     . $leafFfmpegControlScript
 }
 . (Join-Path $thisScriptDir 'Resolve-FisheyeBackgroundColor.ps1')
+$cpuPlacementScript = Join-Path $thisScriptDir 'Set-FfmpegCpuPlacement.ps1'
+if (Test-Path -LiteralPath $cpuPlacementScript -PathType Leaf) {
+    . $cpuPlacementScript
+}
 $hybridRouteScript = Join-Path $thisScriptDir 'Resolve-HybridWorkflowRoute.ps1'
 if (Test-Path -LiteralPath $hybridRouteScript -PathType Leaf) {
     . $hybridRouteScript
@@ -1580,6 +1584,10 @@ try {
     $ffProc = Start-Process -FilePath $ffmpegExe -ArgumentList $ffArgLine -NoNewWindow -PassThru `
         -RedirectStandardInput $ffmpegStdInPath `
         -RedirectStandardOutput $ffmpegStdOutLogPath -RedirectStandardError $ffmpegStdErrLogPath
+    # AviSynth/StreamTo3D runs inside this ffmpeg: opt out of EcoQoS so it may use every core (Set-FfmpegCpuPlacement.ps1).
+    if (Get-Command Set-FfmpegCpuPlacement -ErrorAction SilentlyContinue) {
+        Set-FfmpegCpuPlacement -Process $ffProc -Label 'segment export'
+    }
     $workflowDeadlineAtUtc = [datetime]::MaxValue
     if (Get-Command Convert-TranscodeWorkflowDeadlineUtc -ErrorAction SilentlyContinue) {
         $parsedDeadline = Convert-TranscodeWorkflowDeadlineUtc -UtcIso $WorkflowDeadlineUtc
@@ -1688,6 +1696,9 @@ try {
                         $ffProc = Start-Process -FilePath $ffmpegExe -ArgumentList $ffArgLine -NoNewWindow -PassThru `
                             -RedirectStandardInput $ffmpegStdInPath `
                             -RedirectStandardOutput $ffmpegStdOutLogPath -RedirectStandardError $ffmpegStdErrLogPath
+                        if (Get-Command Set-FfmpegCpuPlacement -ErrorAction SilentlyContinue) {
+                            Set-FfmpegCpuPlacement -Process $ffProc -Label 'segment export (restart)'
+                        }
                         $flatRestarts++
                         Write-Host ("[bitrate] Export restarted at {0:0.###} s (slot {1:D2}) with {2}M CBR (restart {3}); stderr log: {4}" -f $ssSec, $nextIdx, $segmentMbps, $flatRestarts, $ffmpegStdErrLogPath)
                     } else {

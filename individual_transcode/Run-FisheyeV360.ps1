@@ -55,6 +55,10 @@ if (Test-Path -LiteralPath $leafFfmpegControlScript -PathType Leaf) {
     . $leafFfmpegControlScript
 }
 . (Join-Path $PSScriptRoot 'Resolve-FisheyeBackgroundColor.ps1')
+$cpuPlacementScript = Join-Path $PSScriptRoot 'Set-FfmpegCpuPlacement.ps1'
+if (Test-Path -LiteralPath $cpuPlacementScript -PathType Leaf) {
+    . $cpuPlacementScript
+}
 $fisheyeBg = Resolve-FisheyeBackgroundColor -Name $FisheyeBackgroundColor
 
 function Format-ProcessArgumentLine {
@@ -561,12 +565,21 @@ if ($Background) {
     $p = Start-Process -FilePath $encodeFfmpeg -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -PassThru `
         -RedirectStandardInput $stdinEmpty `
         -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+    # EcoQoS off, same as pass 2 (Set-FfmpegCpuPlacement.ps1).
+    if (Get-Command Set-FfmpegCpuPlacement -ErrorAction SilentlyContinue) {
+        Set-FfmpegCpuPlacement -Process $p -Label 'pass-1 mezzanine'
+    }
     Write-Host "V360 ffmpeg started pid=$($p.Id) -> $outFile"
     Write-Host "V360 ffmpeg logs: $logErr"
     exit 0
 }
-$p = Start-Process -FilePath $encodeFfmpeg -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -Wait -PassThru `
+$p = Start-Process -FilePath $encodeFfmpeg -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -PassThru `
     -RedirectStandardInput $stdinEmpty `
     -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+$null = $p.Handle  # open the handle now, or ExitCode can read empty after WaitForExit
+if (Get-Command Set-FfmpegCpuPlacement -ErrorAction SilentlyContinue) {
+    Set-FfmpegCpuPlacement -Process $p -Label 'pass-1 mezzanine'
+}
+$p.WaitForExit()
 Write-Host "FFmpeg exit code: $($p.ExitCode)"
 exit $p.ExitCode
