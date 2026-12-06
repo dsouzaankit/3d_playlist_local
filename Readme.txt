@@ -536,6 +536,10 @@ Run sequence:
 #     __STREAMTO3D_FPS_NUM__   GUI fps numerator variable (first AssumeFPS arg) -> ffprobe rate num
 #     __STREAMTO3D_FPS_DEN__   GUI fps denominator variable (second AssumeFPS arg) -> ffprobe rate den
 #     Exact source rate keeps the GUI's fps=/convertfps=true from DirectShow-blending frames.
+#     Plain text replace into a new per-clip .avs each run; the template file is never changed.
+#     ffprobe rate unreadable -> 30000/1001. Fisheye frame size: mezzanine, else source if not probe-able yet.
+#     Errors (no AVS written): clip path containing " ; template missing a placeholder (rebuild with
+#     ConvertTo-StreamTo3DGuiTemplate).
 #   Added line before Prefetch: AssumeFPS(Last, Round(FrameRate(Last)), 1) — integer CFR for av1_qsv.
 #   Everything else (depth, output layout, 16:9 crop, scene-change, threads) is the GUI's own settings;
 #     e.g. the 16:9 crop turns 640x480 into 1280x360 SBS.
