@@ -85,7 +85,7 @@ Run sequence:
 #     (no DirectShow fps=/convertfps, no ffmpeg -vf fps= — those blend via AviSynth/QSV VPP
 #     and look soft). QSV rejects NTSC rates.
 #   DLNA minute slots are .mkv (3d_op_%02d[_Suffix].mkv), not .mp4: Matroska remuxes mixed
-#     sources with -c copy (as-is / >2K), tolerates wrap-2 overwrite while Skybox reads the
+#     sources with -c copy (as-is: already-3D or >4K), tolerates wrap-2 overwrite while Skybox reads the
 #     sibling slot, and carries av1_qsv without MP4 brand/moov pain. Pass-1 mezzanine stays
 #     fragmented .fisheye.frag.mp4 so the file can grow while chase reads it. Prefer MP4 for
 #     phone/progressive export (ios_3d_loop_segments), not Skybox PC DLNA slots.
@@ -479,10 +479,16 @@ Run sequence:
 #     but codes them at a far worse QP -> blocky / "hazy" output (33 dB vs 42 dB at <=95M, 2560x720@24).
 #     Haze that comes and goes with the LAN test result is this, not rclone L: VFS caching (AVS decode is bit-exact).
 #   Per clip: if already-3D (Test-Skip3dFormattedMediaName) OR resolution above asisAboveReferencePx
+#     (2K-4K only when the picture is 3D, see sbsContentCheckMaxReferencePx below)
 #     -> Run-SegmentCopyAsIs (-c copy -re) into ...\hybrid\ with asisSegmentSuffix (default LR_180).
 #     Config: hybrid_workflow.json (HYBRID_WORKFLOW_CONFIG, {media}\hybrid_workflow.json, or
 #     .\3d_playlist_local\hybrid_workflow.json from hub robocopy):
 #       asisAboveReferencePx (default 2048) — SBS coded width when w>=2*h, else longer edge; ref > threshold
+#       sbsContentCheckMaxReferencePx (default 3840, 0 = off) / sbsContentMinSsim (default 0.75) — for
+#         2K < ref <= 4K the picture decides (4K 2D vs 3K SBS / Half-SBS 4K look alike by size): left/right and
+#         top/bottom halves compared with SSIM at 128x72 over ~6 s from 40% in. Best >= 0.75 -> 3D -> as-is;
+#         else 2D -> flat/fisheye by bitrate. Check fails -> as-is. Above 4K -> as-is without a check.
+#         Flat, look-alike halves (e.g. a test pattern) can still read as 3D. A 3D token in the name (SBS, _3D, ...) forces as-is.
 #       flatNonHevcAv1MaxKbps (default 4000) / flatHevcAv1MaxKbps (default 2000) — below -> flat, else fisheye
 #       defaultKindWhenBitrateUnknown (asis|flat|fisheye, default fisheye)
 #       asisSegmentSuffix (default LR_180)
