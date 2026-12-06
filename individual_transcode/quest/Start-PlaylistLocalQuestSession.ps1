@@ -75,6 +75,10 @@ $ErrorActionPreference = 'Stop'
 if ($CleanupWhenGone) {
     # One helper for all workflows: done when none of them runs any more.
     while ((Get-Process -Id $WorkflowPid -ErrorAction SilentlyContinue) -or @(Get-PlaylistQuestSessions).Count) { Start-Sleep -Seconds 3 }
+    # A phone LAN page open still pending (its helper notices the workflow is gone only on its next
+    # 3 s poll) could reopen the page after the cleanup below.
+    $lanStopped = Stop-PlaylistCompanionLanOpen -WorkflowPids @($WorkflowPid) -Orphaned
+    if ($lanStopped) { Write-QuestLog "Playlist session: stopped a pending phone LAN page open ($lanStopped process(es))." }
     # A running companion does the same Quest cleanup at its own quit (and still uses the headset).
     if (@(Get-PlaylistQuestCompanionProcesses).Count) {
         Write-QuestLog 'Playlist session: workflow gone - Quest cleanup left to the running companion.'

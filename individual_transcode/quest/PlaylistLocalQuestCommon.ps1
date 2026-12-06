@@ -314,6 +314,30 @@ function Get-PlaylistCompanionQuestWatchScript {
     return $null
 }
 
+# Stop a pending phone LAN page open for -WorkflowPids (Start-PlaylistLocalQuestSession.ps1
+# -CompanionLanPage and the Watch-LoopSegmentsQuestLanTab.ps1 -Once it started with -ParentPid
+# <workflow>), so it cannot open the page after a quit cleanup has closed it and deleted its history.
+# The companion's own Open on Quest (-ParentPid = its sink) is left alone. -Orphaned: also every one
+# whose workflow is no longer running. Returns how many it stopped.
+function Stop-PlaylistCompanionLanOpen {
+    param([int[]] $WorkflowPids = @(), [switch] $Orphaned)
+    $n = 0
+    $ids = @($WorkflowPids)
+    if ($Orphaned) {
+        $ids += @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestSession.ps1*-CompanionLanPage*' | ForEach-Object {
+                if (([string]$_.CommandLine) -match '-WorkflowPid\s+(\d+)' -and -not (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue)) { [int]$Matches[1] }
+            })
+    }
+    foreach ($id in @($ids | Where-Object { $_ -gt 0 } | Select-Object -Unique)) {
+        $procs = @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestSession.ps1*-CompanionLanPage*' |
+                Where-Object { ([string]$_.CommandLine) -match "-WorkflowPid\s+$id\b" }) +
+            @(Get-PlaylistShellProcesses -Like '*Watch-LoopSegmentsQuestLanTab.ps1*-Once*' |
+                Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$id\b" })
+        foreach ($p in $procs) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $n++ } catch {} }
+    }
+    return $n
+}
+
 # The running Loop Segments companion: its launcher shell or its Chromium (profile
 # ...\pcloud_web_companion\chromium-profile, main process). Not the REST log sink / exit watchdog,
 # which can outlive it. End session quits it, so its own quit cleans up the Quest.

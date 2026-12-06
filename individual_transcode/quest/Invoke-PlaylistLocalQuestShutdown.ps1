@@ -199,6 +199,10 @@ Set-ShutdownStep -Name 'Session' -Result $(if ($parts.Count) { 'stopping ' + ($p
 # 0. Helpers this run replaces.
 foreach ($h in @(Get-PlaylistQuestHelperProcesses -Pattern '*-OpenControlPage*')) { try { Stop-Process -Id $h.ProcessId -Force } catch {} }
 foreach ($h in @(Get-PlaylistQuestCleanupHelpers)) { try { Stop-Process -Id $h.ProcessId -Force } catch {} }
+# A pending phone LAN page open (workflow run from the companion's L: mount) would reopen the page
+# after the cleanup below closed it and deleted its history.
+$lanStopped = Stop-PlaylistCompanionLanOpen -WorkflowPids $pids
+if ($lanStopped) { Write-QuestLog "Playlist stop: stopped a pending phone LAN page open ($lanStopped process(es))." }
 foreach ($id in $pids) {
     foreach ($h in @(Get-PlaylistQuestHelperProcesses -Pattern '*-KeepAwakeSession*' | Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$id\b" })) {
         try { Stop-Process -Id $h.ProcessId -Force } catch {}
