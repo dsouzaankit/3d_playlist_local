@@ -497,7 +497,7 @@ if ($backend -ne 'cpu') {
         throw ("FisheyeV360Backend=gpu but no ffmpeg with libplacebo + a working Vulkan device" +
             $(if ($inputExt -eq '.avs') { ' + AviSynth' } else { '' }) + " was found. Pass -GpuFfmpeg or set FISHEYE_GPU_FFMPEG.")
     } else {
-        Write-Host 'Fisheye remap: no ffmpeg with libplacebo/Vulkan found - using CPU v360.'
+        $v360Where = 'CPU v360 (no ffmpeg with libplacebo/Vulkan found)'
     }
 }
 Write-Host "Fisheye remap: $v360Where"

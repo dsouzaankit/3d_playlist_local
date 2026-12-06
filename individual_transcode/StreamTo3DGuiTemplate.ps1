@@ -22,6 +22,7 @@ $script:StreamTo3DSourcePlaceholder = '__STREAMTO3D_SOURCE__'
 $script:StreamTo3DFpsNumPlaceholder = '__STREAMTO3D_FPS_NUM__'
 $script:StreamTo3DFpsDenPlaceholder = '__STREAMTO3D_FPS_DEN__'
 $script:StreamTo3DCfrTag = 'Last = AssumeFPS(Last, Max(5, Min(120, Round(FrameRate(Last)))), 1) '
+$script:StreamTo3DGuiSkipReason = ''  # set by Export-StreamTo3DGuiAvs, read by Get-StreamTo3DGuiSkipReason
 
 function Get-StreamTo3DPrefetchThreads {
     <# AviSynth Prefetch thread count: $env:STREAMTO3D_PREFETCH (1-256) if set, else this PC's logical CPU count. #>
@@ -161,7 +162,6 @@ function Export-StreamTo3DGuiAvs {
 
 function Get-StreamTo3DGuiSkipReason {
     <# Why the last Export-StreamTo3DGuiAvs call returned $null ('' if it did not). #>
-    if ($null -eq $script:StreamTo3DGuiSkipReason) { return '' }
     return [string]$script:StreamTo3DGuiSkipReason
 }
 
