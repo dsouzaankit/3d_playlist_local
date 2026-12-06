@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Fisheye v360 mezzanine export (fragmented MP4, playable while encoding).
-  Flat = one fisheye eye; SBS = L/R hstack. Defaults: native eye capped at 1920, lanczos v360, av1_qsv 50M mezzanine (preset medium).
+  Flat = one fisheye eye; SBS = L/R hstack. Defaults: native eye capped at 1920, GPU remap shader if available (else lanczos v360), av1_qsv 50M mezzanine (preset medium).
 
 .EXAMPLE
   .\Run-FisheyeV360.ps1 -LiteralPath "D:\clip.mp4" -DryRun
@@ -37,6 +37,13 @@ param(
     # Area around each fisheye circle: black (default) | green | red | blue. '' = $env:FISHEYE_BACKGROUND_COLOR, else black.
     # Green / red / blue let a chroma-key player (Quest XR page) show passthrough there.
     [string] $FisheyeBackgroundColor = '',
+    # Where the flat->fisheye remap runs: auto | gpu | cpu. '' = $env:FISHEYE_V360_BACKEND, else auto.
+    # auto: libplacebo/Vulkan GLSL shader when a capable ffmpeg is found (see -GpuFfmpeg), else CPU v360.
+    # gpu: fail if none is found. cpu: always ffmpeg's v360 filter.
+    [string] $FisheyeV360Backend = '',
+    # ffmpeg with libplacebo + Vulkan (a "full" build) for the GPU remap. '' = $env:FISHEYE_GPU_FFMPEG,
+    # else -Ffmpeg if it qualifies, else known installs (StreamFab, Virtual Desktop Streamer).
+    [string] $GpuFfmpeg = '',
     [switch] $Background,
     [switch] $ClearOutputOnly,
     [switch] $DryRun
@@ -215,6 +222,108 @@ function Get-FisheyeFilterComplex {
         "[lout][rout]hstack=inputs=2,format=nv12[outv]"
 }
 
+function Test-FfmpegGpuV360Capable {
+    # libplacebo filter present, Vulkan device opens (run one frame), and AviSynth demuxer when the input is .avs.
+    param([string] $Exe, [switch] $NeedAvisynth)
+    if ([string]::IsNullOrWhiteSpace($Exe) -or -not (Test-Path -LiteralPath $Exe -PathType Leaf)) { return $false }
+    try {
+        $filters = (& $Exe -hide_banner -filters 2>$null) -join "`n"
+        if ($filters -notmatch '\slibplacebo\s') { return $false }
+        if ($NeedAvisynth) {
+            $demuxers = (& $Exe -hide_banner -demuxers 2>$null) -join "`n"
+            if ($demuxers -notmatch '\savisynth\s') { return $false }
+        }
+        $null = & $Exe -hide_banner -v error -nostdin -init_hw_device vulkan=vk -filter_hw_device vk `
+            -f lavfi -i 'color=black:s=64x64:d=0.1' -frames:v 1 `
+            -vf 'format=yuv420p,hwupload,libplacebo=w=64:h=64:format=nv12,hwdownload,format=nv12' -f null - 2>$null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+function Resolve-GpuV360Ffmpeg {
+    param([string] $Preferred, [string] $DefaultFfmpeg, [switch] $NeedAvisynth)
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    foreach ($c in @($Preferred, $env:FISHEYE_GPU_FFMPEG, $DefaultFfmpeg,
+            (Join-Path $env:ProgramFiles 'StreamFab\StreamFab\ffmpeg.exe'),
+            (Join-Path $env:ProgramFiles 'Virtual Desktop Streamer\ffmpeg.exe'))) {
+        if ([string]::IsNullOrWhiteSpace($c)) { continue }
+        $full = [System.IO.Path]::GetFullPath($c)
+        if (-not $candidates.Contains($full)) { $candidates.Add($full) }
+    }
+    foreach ($c in $candidates) {
+        if (Test-FfmpegGpuV360Capable -Exe $c -NeedAvisynth:$NeedAvisynth) { return $c }
+    }
+    return $null
+}
+
+function New-FisheyeGpuShader {
+    # mpv/libplacebo user shader: port of v360 input=flat output=fisheye (fisheye_to_xyz + xyz_to_flat).
+    # Hooks SCALED (display-referred RGB, after libplacebo has resized the source to the output size), so
+    # the remap is ~1:1 and plain bilinear sampling is enough. SBS: each output half samples its input half.
+    param(
+        [string] $Path, [switch] $Sbs,
+        [double] $InputHFov, [double] $InputVFov,
+        [double] $OutputHFov, [double] $OutputVFov,
+        [string] $BackgroundHex = '000000'
+    )
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $f = { param([double] $v) $v.ToString('0.0#########', $inv) }
+    $hex = $BackgroundHex.TrimStart('#')
+    $bg = @(0, 2, 4 | ForEach-Object { & $f ([Convert]::ToInt32($hex.Substring($_, 2), 16) / 255.0) }) -join ', '
+    $sbsDefine = if ($Sbs) { '1' } else { '0' }
+    $tanH = [Math]::Tan([Math]::Min($InputHFov, 359.0) * [Math]::PI / 360.0)
+    $tanV = [Math]::Tan([Math]::Min($InputVFov, 359.0) * [Math]::PI / 360.0)
+    $glsl = @"
+//!HOOK SCALED
+//!BIND HOOKED
+//!DESC flat to fisheye (v360 port, 3d_playlist_local)
+#define SBS $sbsDefine
+const vec2 OFOV = vec2($(& $f ($OutputHFov / 180.0)), $(& $f ($OutputVFov / 180.0)));
+const vec2 ITAN = vec2($(& $f $tanH), $(& $f $tanV));
+const vec4 BG = vec4($bg, 1.0);
+vec4 hook() {
+    vec2 pos = HOOKED_pos;
+    float side = 0.0;
+#if SBS
+    side = step(0.5, pos.x);
+    pos.x = pos.x * 2.0 - side;
+#endif
+    vec2 f = (pos * 2.0 - 1.0) * OFOV;
+    float r = length(f);
+    float th = 1.5707963 * (1.0 - r);
+    float s = sin(th);
+    if (s <= 0.0) return BG;
+    vec2 dir = r > 1e-6 ? f / r : vec2(0.0);
+    vec2 uv = dir * (cos(th) / s) / ITAN;
+    if (any(greaterThan(abs(uv), vec2(1.0)))) return BG;
+    uv = uv * 0.5 + 0.5;
+#if SBS
+    float hp = 0.5 * HOOKED_pt.x;
+    uv.x = clamp((uv.x + side) * 0.5, side * 0.5 + hp, side * 0.5 + 0.5 - hp);
+#endif
+    return HOOKED_tex(uv);
+}
+"@
+    [System.IO.File]::WriteAllText($Path, $glsl.Replace("`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+}
+
+function Get-FisheyeGpuFilterComplex {
+    param([int] $EyeSize, [switch] $Sbs, [string] $ShaderPath, [double] $SharpenAmount = 0)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $w = if ($Sbs) { 2 * $EyeSize } else { $EyeSize }
+    $pre = ''
+    if ($SharpenAmount -gt 0) { $pre = "unsharp=3:3:$($SharpenAmount.ToString('0.###', $inv)):3:3:0.0," }
+    # Filtergraph path: forward slashes, ':' escaped, whole value single-quoted.
+    $p = ([System.IO.Path]::GetFullPath($ShaderPath) -replace '\\', '/') -replace ':', '\:'
+    # sigmoid / linear-light scaling off and no dithering: otherwise the shader's background and colors
+    # land in a different light space and come out off (black -> Y=3, shifted saturated colors).
+    return "[0:v]${pre}format=yuv420p,hwupload," +
+        "libplacebo=w=${w}:h=${EyeSize}:format=nv12:sigmoid=0:disable_linear=1:dithering=none:custom_shader_path='$p'," +
+        "hwdownload,format=nv12,setsar=1[outv]"
+}
+
 function Resolve-FisheyeTranscodeSettings {
     param(
         [string] $AvsPath, [string] $FfprobeExe,
@@ -327,6 +436,49 @@ $filter = Get-FisheyeFilterComplex -EyeSize $settings.EyeSize `
     -OutputHFov $settings.OutputHFov -OutputVFov $settings.OutputVFov `
     -Interp $FisheyeInterp -SharpenAmount $FisheyeSharpen -ScaleFlags $FisheyeScaleFlags `
     -BackgroundColor $fisheyeBg.Ffmpeg -FlatSource:(-not $settings.IsSbs)
+
+$backend = $FisheyeV360Backend
+if ([string]::IsNullOrWhiteSpace($backend)) { $backend = $env:FISHEYE_V360_BACKEND }
+if ([string]::IsNullOrWhiteSpace($backend)) { $backend = 'auto' }
+$backend = $backend.Trim().ToLowerInvariant()
+if ($backend -notin @('auto', 'gpu', 'cpu')) {
+    Write-Warning "FisheyeV360Backend '$backend' is not auto/gpu/cpu - using auto."
+    $backend = 'auto'
+}
+$encodeFfmpeg = $ffmpegExe
+$hwInitArgs = @()
+$v360Where = 'CPU v360'
+if ($backend -ne 'cpu') {
+    $gpuExe = Resolve-GpuV360Ffmpeg -Preferred $GpuFfmpeg -DefaultFfmpeg $ffmpegExe -NeedAvisynth:($inputExt -eq '.avs')
+    if ($gpuExe) {
+        # Shader name is a hash of the output path, so the clip name does not show up in %TEMP%.
+        $shaderDir = Join-Path $env:TEMP '3d_playlist_local_fisheye_shaders'
+        if (-not (Test-Path -LiteralPath $shaderDir)) { New-Item -ItemType Directory -Path $shaderDir -Force | Out-Null }
+        Get-ChildItem -LiteralPath $shaderDir -Filter '*.glsl' -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-2) } | Remove-Item -Force -ErrorAction SilentlyContinue
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($outFile.ToLowerInvariant()))[0..7] |
+                ForEach-Object { $_.ToString('x2') })
+        } finally { $sha.Dispose() }
+        $shaderPath = Join-Path $shaderDir "$hash.glsl"
+        New-FisheyeGpuShader -Path $shaderPath -Sbs:$settings.IsSbs `
+            -InputHFov $settings.InputHFov -InputVFov $settings.InputVFov `
+            -OutputHFov $settings.OutputHFov -OutputVFov $settings.OutputVFov `
+            -BackgroundHex ($fisheyeBg.Ffmpeg -replace '^0x', '')
+        $filter = Get-FisheyeGpuFilterComplex -EyeSize $settings.EyeSize -Sbs:$settings.IsSbs `
+            -ShaderPath $shaderPath -SharpenAmount $FisheyeSharpen
+        $encodeFfmpeg = $gpuExe
+        $hwInitArgs = @('-init_hw_device', 'vulkan=vk', '-filter_hw_device', 'vk')
+        $v360Where = "GPU shader (libplacebo/Vulkan via $gpuExe)"
+    } elseif ($backend -eq 'gpu') {
+        throw ("FisheyeV360Backend=gpu but no ffmpeg with libplacebo + a working Vulkan device" +
+            $(if ($inputExt -eq '.avs') { ' + AviSynth' } else { '' }) + " was found. Pass -GpuFfmpeg or set FISHEYE_GPU_FFMPEG.")
+    } else {
+        Write-Host 'Fisheye remap: no ffmpeg with libplacebo/Vulkan found - using CPU v360.'
+    }
+}
+Write-Host "Fisheye remap: $v360Where"
 $sourceFpsRaw = Get-VideoFrameRateArg -MediaPath $fullInput -FfprobeExe $ffprobeExe
 $sourceFpsArg = ConvertTo-QsvSupportedFrameRateArg -FpsArg $sourceFpsRaw
 if ([string]::IsNullOrWhiteSpace($sourceFpsArg)) {
@@ -352,7 +504,10 @@ $argList = @(
     '-ss', $ssFmt,
     '-fflags', '+genpts+discardcorrupt',
     '-err_detect', 'ignore_err',
-    '-filter_complex_threads', '0',
+    '-filter_complex_threads', '0'
+)
+$argList += $hwInitArgs
+$argList += @(
     '-i', $fullInput,
     '-filter_complex', $filter,
     '-map', '[outv]',
@@ -381,7 +536,7 @@ if ($DurationSec -gt 0) {
 }
 $argList += $outFile
 
-$commandLine = (@($ffmpegExe) + $argList | ForEach-Object {
+$commandLine = (@($encodeFfmpeg) + $argList | ForEach-Object {
     if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
 }) -join ' '
 Write-Host "FFmpeg command: $commandLine"
@@ -403,14 +558,14 @@ if (-not (Test-Path -LiteralPath $stdinEmpty -PathType Leaf)) {
 }
 
 if ($Background) {
-    $p = Start-Process -FilePath $ffmpegExe -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -PassThru `
+    $p = Start-Process -FilePath $encodeFfmpeg -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -PassThru `
         -RedirectStandardInput $stdinEmpty `
         -RedirectStandardOutput $logOut -RedirectStandardError $logErr
     Write-Host "V360 ffmpeg started pid=$($p.Id) -> $outFile"
     Write-Host "V360 ffmpeg logs: $logErr"
     exit 0
 }
-$p = Start-Process -FilePath $ffmpegExe -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -Wait -PassThru `
+$p = Start-Process -FilePath $encodeFfmpeg -ArgumentList (Format-ProcessArgumentLine $argList) -NoNewWindow -Wait -PassThru `
     -RedirectStandardInput $stdinEmpty `
     -RedirectStandardOutput $logOut -RedirectStandardError $logErr
 Write-Host "FFmpeg exit code: $($p.ExitCode)"

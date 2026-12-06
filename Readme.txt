@@ -92,15 +92,23 @@ Run sequence:
 #   Pass-1 fisheye eye is capped at 1920 px (Run-FisheyeV360.ps1 -FisheyeMaxEyeSize; 0 = native).
 #     A native 3840 eye from a 4K source ran ~0.37x; pass-2 chase then catches the mezzanine edge
 #     and 3d_op_* segments come out shorter than 60s.
-#   Only the av1_qsv encode uses the GPU. Decoding (no -hwaccel; pass-2 reads through AviSynth)
-#     and the v360 fisheye filter (no GPU version in ffmpeg) run on the CPU.
-#   Moving v360 to the GPU (not done): the StreamTo3D ffmpeg is the "essentials" build - no libplacebo,
-#     Vulkan or *_opencl filters, and opening an OpenCL device fails. Options, all needing a "full" build:
-#       1. libplacebo filter + custom GLSL flat->fisheye shader (Vulkan); with -hwaccel qsv decode the
-#          frames stay on the GPU through av1_qsv. Preferred.
-#       2. remap_opencl with a per-clip precomputed map (needs a working Intel OpenCL driver).
-#     Alternative without ffmpeg: project flat video in the Quest XR page (WebGL) - skips pass 1,
-#     but Skybox needs baked fisheye files.
+#   GPU use: the av1_qsv encode, and the pass-1 flat->fisheye remap (below). Decoding (no -hwaccel;
+#     AviSynth reads the source) runs on the CPU.
+#   Pass-1 fisheye remap on the GPU (Run-FisheyeV360.ps1 -FisheyeV360Backend auto|gpu|cpu, default auto;
+#     env FISHEYE_V360_BACKEND): a per-clip GLSL user shader (port of v360 flat->fisheye math, both SBS
+#     eyes in one pass) run by ffmpeg's libplacebo filter on Vulkan, replacing CPU crop/v360/overlay/hstack.
+#     About 2x faster pass 1 (Arc 140V: 4K SBS .avs 1.09x -> 2.26x, 1080p flat 2.4x -> 4.9x); output
+#     matches CPU v360 (PSNR ~45-47 dB, same colours and background).
+#     Needs a "full" ffmpeg (libplacebo + Vulkan + AviSynth). The StreamTo3D ffmpeg is "essentials", so the
+#     encode uses another: -GpuFfmpeg, else env FISHEYE_GPU_FFMPEG, else -Ffmpeg if capable, else the gyan
+#     full build StreamFab ships (Program Files\StreamFab\StreamFab\ffmpeg.exe), else Virtual Desktop
+#     Streamer's. Each candidate is probed (filters + a 1-frame Vulkan run); none -> CPU v360 (auto).
+#     ffprobe and pass 2 stay on the StreamTo3D ffmpeg.
+#     libplacebo must run with sigmoid=0:disable_linear=1:dithering=none, or the shader's background and
+#     colours land in a different light space (black came out Y=3, saturated colours shifted).
+#     Shaders go to %TEMP%\3d_playlist_local_fisheye_shaders\<sha256 of output path>.glsl (no clip names),
+#     pruned after 2 days. Frames still round-trip Vulkan -> system memory -> QSV (no Vulkan/QSV
+#     zero-copy on Windows). Run-TranscodeFfmpeg.ps1 -Fisheye (direct .avs fisheye) still uses CPU v360.
 #   Run start (all 3): Ensure-DlnaSegmentRoot -Force recreates empty flat/fisheye/hybrid/fisheye_temp
 #     trees and restores any <sha256>.tmp media and .avs (via .dlna_obf_map.json) from a prior quit.
 #     Also starts the Skybox PC client if it is idle (locate exe / Steam, hide to tray, wait for
