@@ -51,7 +51,7 @@ function Invoke-PlaylistTilesSpace {
 
 # Paused / playing, read from the leaf DLNA export ffmpeg processes themselves (command line has
 # 3d_op_, as Test-FfmpegCommandLineIsLeafDlnaExport): Space there runs NtSuspendProcess, which leaves
-# every thread waiting with WaitReason Suspended. The workflow's own pause flag lives in its process,
+# its threads waiting with WaitReason Suspended (all but any still in a kernel wait). The workflow's own pause flag lives in its process,
 # so this is the state a Space from anywhere (PC keyboard or this page) left.
 # state = 'paused' | 'playing' | 'idle' (no export running).
 function Get-PlaylistTilesPlayback {
@@ -67,13 +67,20 @@ function Get-PlaylistTilesPlayback {
             $threads = @($proc.Threads)
             if ($threads.Count -eq 0) { continue }
             $seen++
-            $allSuspended = $true
+            # Not "every thread Suspended": a thread parked in a kernel wait (e.g. WaitReason
+            # EventPairLow) picks up the suspend only when that wait ends, so a paused export
+            # often shows one or two such threads. Paused = no thread running / ready and at
+            # least half of them Suspended (a running ffmpeg has none).
+            $susp = 0
+            $active = $false
             foreach ($t in $threads) {
-                $susp = $false
-                try { $susp = ($t.ThreadState -eq [System.Diagnostics.ThreadState]::Wait) -and ($t.WaitReason -eq [System.Diagnostics.ThreadWaitReason]::Suspended) } catch {}
-                if (-not $susp) { $allSuspended = $false; break }
+                try {
+                    $ts = $t.ThreadState
+                    if ($ts -eq [System.Diagnostics.ThreadState]::Running -or $ts -eq [System.Diagnostics.ThreadState]::Ready) { $active = $true; break }
+                    if ($ts -eq [System.Diagnostics.ThreadState]::Wait -and $t.WaitReason -eq [System.Diagnostics.ThreadWaitReason]::Suspended) { $susp++ }
+                } catch {}
             }
-            if ($allSuspended) { $paused++ }
+            if (-not $active -and $susp -gt 0 -and $susp * 2 -ge $threads.Count) { $paused++ }
         } catch {
         } finally { if ($proc) { $proc.Dispose() } }
     }
