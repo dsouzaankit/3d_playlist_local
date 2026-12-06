@@ -11,5 +11,7 @@
   "hotspotScreenQuestWaitSec": 600,
   "pcWifiJoin": true,
   "pcWifiConnectWaitSec": 25,
-  "pcWifiLeaveOther": true
+  "pcWifiLeaveOther": true,
+  "companionLanPage": true,
+  "companionLanPageWaitMinutes": 7
 }

@@ -299,6 +299,10 @@ Run sequence:
 #     phone (pymobiledevice3 usbmux list is []). Usually the phone was locked (iOS blocks USB data until unlocked):
 #     unlock it, tap Trust with the passcode if it asks. Still not listed: admin PowerShell
 #     Restart-Service 'Apple Mobile Device Service', then replug.
+#   Phone LAN page: when the workflow runs from a copy on the Loop Segments companion's phone mount (L:\archive\...;
+#     the drive letter of an rclone.exe "mount loopsegments:..." process), the session also opens the phone LAN page
+#     (pcloud_web_companion\lan_config.json) on the headset like the companion's Open on Quest, after the control
+#     page and before the XR page. Off: "companionLanPage": false.
 #   Details: individual_transcode\quest\README.md (workflow session, Session Control tile, End session, settings).
 #   Where things live: every playlist piece is in this repo, individual_transcode\quest\ (session start, End
 #     session, the Space / Enter key sender, its control page tiles PlaylistControlTiles.ps1, its settings

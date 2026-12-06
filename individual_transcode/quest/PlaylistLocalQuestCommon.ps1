@@ -49,6 +49,8 @@ $script:PlaylistQuestDefaults = [ordered]@{
     pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else treated as not joined)
     pcWifiLeaveOther = $true    # no whitelisted AP joined: move the PC's Wi-Fi onto the iPhone hotspot (Quest uses it too)
     pcWifiIphoneHotspot = 'iPhone' # the iPhone hotspot's saved Wi-Fi profile when no iPhone is on USB: name contains this
+    companionLanPage = $true    # workflow run from the Loop Segments companion's phone mount (L:): also open the phone LAN page
+    companionLanPageWaitMinutes = 7 # that open's wait for an awake headset, counted after the control page open
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
     session         = 'questPlaylistSession'
@@ -65,6 +67,8 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     pcWifiConnectWaitSec = ''
     pcWifiLeaveOther = ''
     pcWifiIphoneHotspot = ''
+    companionLanPage = ''
+    companionLanPageWaitMinutes = ''
 }
 
 function Get-PlaylistQuestSettings {
@@ -250,6 +254,62 @@ function Get-PlaylistHotspotScreenScript {
     $legacy = Get-QuestLegacySettingsPath
     if (-not $legacy) { return $null }
     $p = Join-Path (Split-Path -Parent $legacy) 'usb\Open-IphoneHotspotScreen.ps1'
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    return $null
+}
+
+# ---- Loop Segments companion's phone mount (rclone WebDAV, L: by default) ----
+
+# Drive letters the Loop Segments companion's rclone mount runs on: rclone.exe processes whose command
+# line is `mount <remote>:<path> <X:>` with remote = rcloneRemoteName (loop-segments-windows.json,
+# default loopsegments), so a Koofr or other rclone mount never counts. -CommandLines: for tests.
+function Get-PlaylistCompanionMountLetters {
+    param([string[]] $CommandLines = $null)
+    $remote = 'loopsegments'
+    $legacy = Read-QuestJsonFile -Path (Get-QuestLegacySettingsPath)
+    if ($legacy -and $legacy.PSObject.Properties['rcloneRemoteName'] -and -not [string]::IsNullOrWhiteSpace([string]$legacy.rcloneRemoteName)) {
+        $remote = ([string]$legacy.rcloneRemoteName).Trim().TrimEnd(':')
+    }
+    if ($null -eq $CommandLines) {
+        $CommandLines = @(Get-CimInstance Win32_Process -Filter "Name = 'rclone.exe'" -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.CommandLine })
+    }
+    $rx = '(?i)\bmount\s+["'']?' + [regex]::Escape($remote) + ':\S*?["'']?\s+["'']?([A-Za-z]):'
+    return @($CommandLines | ForEach-Object { if ([string]$_ -match $rx) { $Matches[1].ToUpperInvariant() } } | Select-Object -Unique)
+}
+
+# The companion's mount letter -Path (default: this copy of 3d_playlist_local) is on, or '' when it is
+# not on one. A copy synced to the phone (L:\archive\...) runs from there while the companion maps it.
+function Get-PlaylistCompanionMountOf {
+    param([string] $Path = $PSScriptRoot, [string[]] $CommandLines = $null)
+    if ([string]$Path -notmatch '^([A-Za-z]):') { return '' }
+    $letter = $Matches[1].ToUpperInvariant()
+    if (@(Get-PlaylistCompanionMountLetters -CommandLines $CommandLines) -contains $letter) { return $letter }
+    return ''
+}
+
+# The phone LAN page the companion uses: http://<phoneLanHost>:<lanPort>/ from its
+# pcloud_web_companion\lan_config.json (the phone's current address), else from
+# loop-segments-windows.json; '' when neither has an address.
+function Get-PlaylistCompanionLanUrl {
+    $legacyPath = Get-QuestLegacySettingsPath
+    if (-not $legacyPath) { return '' }
+    foreach ($p in @((Join-Path (Split-Path -Parent $legacyPath) 'pcloud_web_companion\lan_config.json'), $legacyPath)) {
+        $c = Read-QuestJsonFile -Path $p
+        if (-not $c -or -not $c.PSObject.Properties['phoneLanHost']) { continue }
+        $h = ([string]$c.phoneLanHost).Trim()
+        if (-not $h) { continue }
+        $port = 8765
+        try { if ($c.PSObject.Properties['lanPort'] -and [int]$c.lanPort -gt 0) { $port = [int]$c.lanPort } } catch {}
+        return "http://${h}:${port}/"
+    }
+    return ''
+}
+
+# ios_3d_loop_segments\windows\quest\Watch-LoopSegmentsQuestLanTab.ps1 (the companion's Open on Quest).
+function Get-PlaylistCompanionQuestWatchScript {
+    $legacy = Get-QuestLegacySettingsPath
+    if (-not $legacy) { return $null }
+    $p = Join-Path (Split-Path -Parent $legacy) 'quest\Watch-LoopSegmentsQuestLanTab.ps1'
     if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
     return $null
 }

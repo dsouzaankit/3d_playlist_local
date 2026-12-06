@@ -20,6 +20,10 @@
     3. Invoke-QuestHeadset.ps1 -OpenControlPage: waits for an awake headset (every 5 s, until the
        workflow ends; openWaitMinutes > 0 caps it) and opens the control page in its own signed-in
        Quest Browser tab, where it also measures PC -> Quest (the segment bitrate);
+    3b. only when this copy runs from the Loop Segments companion's phone mount (its rclone mount,
+       L:\archive\... by default): the phone LAN page (pcloud_web_companion\lan_config.json), opened
+       like the companion's Open on Quest (Watch-LoopSegmentsQuestLanTab.ps1 -Once) once the control
+       page open has finished; companionLanPage=false turns it off;
     4. the XR player page, unless player / $env:PLAYLIST_QUEST_PLAYER = none
        (Get-PlaylistQuestPlayer): Start-PlaylistLocalQuestXr.ps1 (this folder) serves it (..\xr, the
        DLNA segments with fisheye / VR180 / flat projection and chroma key over passthrough) from this
@@ -53,7 +57,14 @@ param(
     # helper and does that itself.
     [switch] $CleanupWhenGone,
     # Internal: run ios_3d_loop_segments' usb\Open-IphoneHotspotScreen.ps1 and log how it ended.
-    [switch] $HotspotScreen
+    [switch] $HotspotScreen,
+    # Internal: once the control page open (-ControlPageStatusFile) has finished, open the phone LAN
+    # page (-LanUrl) through Loop Segments' Watch-LoopSegmentsQuestLanTab.ps1 and write the result
+    # word (opened / failed / unreachable / cancelled) to -StatusFile for the XR step.
+    [switch] $CompanionLanPage,
+    [string] $LanUrl = '',
+    [string] $ControlPageStatusFile = '',
+    [string] $StatusFile = ''
 )
 
 Set-StrictMode -Version Latest
@@ -148,6 +159,47 @@ if ($HotspotScreen) {
         $res += " - but Windows still lists the iPhone: unlock it (tap Trust, with the passcode, if it asks), then 'py -3.12 -m pymobiledevice3 usbmux list' should list it; still empty = restart 'Apple Mobile Device Service' (admin) and replug"
     }
     Write-QuestLog "Playlist session: hotspot screen - $res."
+    exit 0
+}
+
+if ($CompanionLanPage) {
+    $done = @('opened', 'failed', 'unreachable', 'cancelled')
+    $setStatus = { param($v) if ($StatusFile) { try { Set-Content -LiteralPath $StatusFile -Value $v -Encoding ascii } catch {} } }
+    # Waits for the control page open first: the two must not drive Quest Browser at the same time,
+    # and the control page open is what waits for the headset to wake (until the workflow ends).
+    while ($ControlPageStatusFile) {
+        if (-not (Get-Process -Id $WorkflowPid -ErrorAction SilentlyContinue)) {
+            Write-QuestLog 'Playlist session: companion LAN page - workflow gone before the control page opened; not opened.'
+            & $setStatus 'cancelled'; exit 0
+        }
+        $s = ''
+        try { $s = (Get-Content -LiteralPath $ControlPageStatusFile -Raw -ErrorAction Stop).Trim() } catch {}
+        if ($s -in $done) { break }
+        Start-Sleep -Seconds 3
+    }
+    $watch = Get-PlaylistCompanionQuestWatchScript
+    $cfgLan = Get-PlaylistQuestSettings
+    $wait = $script:PlaylistQuestDefaults.companionLanPageWaitMinutes
+    try { $wait = [Math]::Max(1, [int]$cfgLan.companionLanPageWaitMinutes) } catch {}
+    $lanStatus = Join-Path $env:TEMP 'loopsegments-playlist-lanpage-open-status.txt'
+    Remove-Item -LiteralPath $lanStatus -Force -ErrorAction SilentlyContinue
+    Write-QuestLog "Playlist session: companion LAN page - opening $LanUrl on the headset (waits up to $wait min)."
+    # Watch-LoopSegmentsQuestLanTab.ps1 -Once = the companion's Open on Quest: the control page tab
+    # first, then the phone page signed in, in front; flag fix and Keep Alive +60 min as there. No
+    # -HotspotScreenFirst: the session's own hotspot step does that.
+    $p = Start-QuestHiddenProcess -Pwsh (Get-QuestPwshExe) -Script $watch -Arguments @('-Url', $LanUrl, '-Once',
+        '-WaitMinutes', "$wait", '-StatusFile', $lanStatus, '-ParentPid', "$WorkflowPid")
+    $gone = $false
+    while (-not $p.WaitForExit(3000)) {
+        if (-not (Get-Process -Id $WorkflowPid -ErrorAction SilentlyContinue)) { $gone = $true; try { $p.Kill($true) } catch {}; break }
+    }
+    $code = if ($p.HasExited) { $p.ExitCode } else { -1 }
+    $word = if ($gone) { 'cancelled' } else { @{ 0 = 'opened'; 1 = 'unreachable' }[$code] }
+    if (-not $word) { $word = 'failed' }
+    & $setStatus $word
+    $res = @{ opened = 'opened'; unreachable = 'headset not awake / not on adb in time'; cancelled = 'workflow ended first' }[$word]
+    if (-not $res) { $res = "failed (exit $code; see the Loop Segments lines above)" }
+    Write-QuestLog "Playlist session: companion LAN page - $res."
     exit 0
 }
 
@@ -275,6 +327,32 @@ if ($controlOn) {
     Write-QuestLog ("Playlist session: opening the control page on the headset (PID {0}, waits {1} for it to be awake)." -f $p.Id, $(if ($wait -gt 0) { "up to $wait min" } else { 'until the workflow ends' }))
 }
 
+# 3b. This copy runs from the Loop Segments companion's phone mount (L:\archive\...; the companion's
+#     rclone mount, found by its rclone.exe command line): also open the phone LAN page on the headset,
+#     like the companion's Open on Quest, after the control page and before the XR page (which then
+#     waits for this one instead). companionLanPage=false turns it off.
+$xrWaitStatus = $controlStatus
+$mount = Get-PlaylistCompanionMountOf
+if ($mount) {
+    $lanUrl = Get-PlaylistCompanionLanUrl
+    $watch = Get-PlaylistCompanionQuestWatchScript
+    if ($cfg.companionLanPage -eq $false) {
+        Write-QuestLog "Playlist session: running from the companion's mount $mount`: - phone LAN page not opened (companionLanPage=false)."
+    } elseif (-not $lanUrl) {
+        Write-QuestLog "Playlist session: running from the companion's mount $mount`:, but no phone address (pcloud_web_companion\lan_config.json / phoneLanHost) - phone LAN page not opened."
+    } elseif (-not $watch) {
+        Write-QuestLog "Playlist session: running from the companion's mount $mount`:, but ios_3d_loop_segments quest\Watch-LoopSegmentsQuestLanTab.ps1 not found - phone LAN page not opened."
+    } else {
+        $lanDone = Join-Path $env:TEMP 'loopsegments-playlist-lanpage-status.txt'
+        Remove-Item -LiteralPath $lanDone -Force -ErrorAction SilentlyContinue
+        $argsLan = @('-WorkflowPid', "$WorkflowPid", '-CompanionLanPage', '-LanUrl', $lanUrl, '-StatusFile', $lanDone)
+        if ($controlStatus) { $argsLan += @('-ControlPageStatusFile', $controlStatus) }
+        $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script $PSCommandPath -Arguments $argsLan
+        $xrWaitStatus = $lanDone
+        Write-QuestLog "Playlist session: running from the companion's mount $mount`: - phone LAN page $lanUrl queued (PID $($p.Id)), after the control page, before the XR page."
+    }
+}
+
 # 4. The XR page once the headset is awake (after the control page open), unless the player is 'none'.
 $player = Get-PlaylistQuestPlayer
 if ($player -eq 'xr') {
@@ -285,7 +363,7 @@ if ($player -eq 'xr') {
         Write-QuestLog "Playlist session: XR page already queued for PID $WorkflowPid."
     } else {
         $argsXr = @('-WorkflowPid', "$WorkflowPid", '-WorkflowName', $WorkflowName)
-        if ($controlStatus) { $argsXr += @('-ControlPageStatusFile', $controlStatus) }
+        if ($xrWaitStatus) { $argsXr += @('-ControlPageStatusFile', $xrWaitStatus) }
         $p = Start-QuestHiddenProcess -Pwsh $pwsh -Script $xrScript -Arguments $argsXr
         Write-QuestLog "Playlist session: XR page queued (PID $($p.Id)): served from this PC, opened in Quest Browser once the headset is awake."
     }
