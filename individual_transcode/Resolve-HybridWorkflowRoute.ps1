@@ -19,6 +19,8 @@
   Bitrate prefers format=bit_rate; falls back to video stream bit_rate when format is missing.
 #>
 
+. (Join-Path $PSScriptRoot 'StreamTo3DGuiTemplate.ps1')
+
 $script:HybridAsisAboveReferencePxDefault = 2048
 $script:HybridFlatNonHevcAv1MaxKbpsDefault = 4000
 $script:HybridFlatHevcAv1MaxKbpsDefault = 2000
@@ -759,9 +761,12 @@ function Get-FlatTempAvsFileName {
 function Export-FlatPassthroughAvsFromTemplate {
     <#
     .SYNOPSIS
-      Build a flat Full-SBS AVS from StreamTo3D.fisheye_temp.template.avs (no StreamTo3D GUI).
-      Placeholder StreamTo3D_input.mp4 -> source media; mono/narrow frames are StackHorizontal-duplicated to SBS.
-      DirectShowSource has no fps=/convertfps (graph FRC blends). AssumeFPS tags integer CFR for QSV.
+      Build a flat Full-SBS AVS for one clip.
+      Prefers StreamTo3D.gui.template.avs (StreamTo3D GUI output, 2D->3D) with its DirectShowSource paths
+      and fps vars swapped per clip (StreamTo3DGuiTemplate.ps1). Falls back to the passthrough
+      StreamTo3D.fisheye_temp.template.avs when the GUI template is missing, the clip is already full SBS,
+      or -PassthroughOnly: placeholder StreamTo3D_input.mp4 -> source media; mono/narrow frames are
+      StackHorizontal-duplicated to SBS; no fps=/convertfps (graph FRC blends); AssumeFPS tags integer CFR for QSV.
     #>
     param(
         [Parameter(Mandatory = $true)]
@@ -769,7 +774,8 @@ function Export-FlatPassthroughAvsFromTemplate {
         [Parameter(Mandatory = $true)]
         [string] $AvsOutFullPath,
         [string] $TemplatePath = '',
-        [string] $FfprobeExe = ''
+        [string] $FfprobeExe = '',
+        [switch] $PassthroughOnly
     )
     $mediaFull = [System.IO.Path]::GetFullPath($MediaFullPath)
     if (-not (Test-Path -LiteralPath $mediaFull -PathType Leaf)) {
@@ -805,6 +811,15 @@ function Export-FlatPassthroughAvsFromTemplate {
         $fpsNum = $fpsParts.Num
         $fpsDen = $fpsParts.Den
     }
+    if (-not $PassthroughOnly) {
+        $dims = Get-HybridVideoDimensions -MediaPath $mediaFull -FfprobeExe $FfprobeExe
+        $w = if ($null -ne $dims) { $dims.Width } else { 0 }
+        $h = if ($null -ne $dims) { $dims.Height } else { 0 }
+        $guiAvs = Export-StreamTo3DGuiAvs -MediaFullPath $mediaFull -AvsOutFullPath $AvsOutFullPath `
+            -FpsNum $fpsNum -FpsDen $fpsDen -Width $w -Height $h
+        if ($null -ne $guiAvs) { return $guiAvs }
+    }
+
     $qsvFps = ConvertTo-QsvIntegerFrameRateFraction -Num $fpsNum -Den $fpsDen
     $fpsNum = $qsvFps.Num
     $fpsDen = $qsvFps.Den

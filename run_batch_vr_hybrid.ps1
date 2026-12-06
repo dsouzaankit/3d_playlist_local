@@ -1,6 +1,6 @@
 # Hybrid batch: per clip choose flat (template AVS passthrough/SBS stack) or fisheye (prepare + chase)
 # Per-clip flat vs fisheye vs as-is using resolution/bitrate/codec rules from Resolve-HybridWorkflowRoute.ps1.
-# Flat -> StreamTo3D.fisheye_temp.template.avs with source path substituted (no StreamTo3D GUI)
+# Flat -> StreamTo3D.gui.template.avs (StreamTo3D GUI output; source paths + fps swapped per clip), else passthrough StreamTo3D.fisheye_temp.template.avs
 # Fisheye -> prepare/chase
 # Both multiplex DLNA segments to ...\hybrid\ (Skybox Full_SBS / LR_180_FISHEYE); only latest two 3d_op_*.mkv kept.
 # Same timeout / Space pause / Enter cancel / live-queue / resume rules as fisheye batch.
@@ -1068,7 +1068,7 @@ if ($PrepareHeartbeatSec -gt 0) {
 } else {
     Write-Host 'Child wait heartbeat: disabled'
 }
-Write-Host "Flat path:       template AVS (StreamTo3D.fisheye_temp.template.avs) -> Run-TranscodeFfmpeg (no StreamTo3D GUI)"
+Write-Host "Flat path:       StreamTo3D GUI template AVS (passthrough if missing / already SBS) -> Run-TranscodeFfmpeg"
 Write-Host "Fisheye path:    prepare -AutoChaseTranscode -ChaseSync (pass-1 50M + pass-2 75M readrate 1)"
 Write-Host 'Console:         Space=pause/resume leaf DLNA export ffmpeg (3d_op_*.mkv); Enter=cancel clip/batch'
 
@@ -1243,8 +1243,8 @@ try {
                     $flatAvsDir = Join-Path $playlistLocal 'avs'
                     $flatAvsName = Get-FlatTempAvsFileName -MediaFullPath $mediaFull
                     $flatAvs = Join-Path $flatAvsDir $flatAvsName
-                    Write-Host '  flat template AVS (no StreamTo3D GUI) -> Run-TranscodeFfmpeg -> ...\hybrid\'
-                    Write-Host "  template: StreamTo3D.fisheye_temp.template.avs (StackHorizontal if not already SBS)"
+                    Write-Host '  flat StreamTo3D GUI template AVS -> Run-TranscodeFfmpeg -> ...\hybrid\'
+                    Write-Host "  template: individual_transcode\StreamTo3D.gui.template.avs (passthrough StackHorizontal if missing / already SBS)"
                     Write-Host "  avs out: $flatAvs"
                 }
             }
@@ -1441,7 +1441,7 @@ try {
                 Write-Host "Fisheye prepare/chase shell pid=$($childProc.Id) (output -> $($childLogs.StdOut))"
                 Write-Host 'Pass-2 chase: -readrate 1 (~1x DLNA viewing pace; preset slow).'
             } else {
-                # Flat Full-SBS via same passthrough template as fisheye temp AVS (no StreamTo3D GUI / MDepan).
+                # Flat Full-SBS: StreamTo3D GUI template (2D->3D), or passthrough template if missing / already SBS.
                 $flatAvsDir = Join-Path $playlistLocal 'avs'
                 $flatAvsPath = Join-Path $flatAvsDir (Get-FlatTempAvsFileName -MediaFullPath $mediaFull)
                 $flatAvs = Export-FlatPassthroughAvsFromTemplate -MediaFullPath $mediaFull -AvsOutFullPath $flatAvsPath

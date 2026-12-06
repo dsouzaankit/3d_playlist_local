@@ -1,0 +1,137 @@
+<#
+.SYNOPSIS
+  Use a StreamTo3D GUI output .avs as the per-clip AVS template.
+
+.DESCRIPTION
+  individual_transcode\StreamTo3D.gui.template.avs is a StreamTo3D GUI output with placeholders
+  (the file is gitignored: the script is (c) IWAHDK LTD and stays local):
+    __STREAMTO3D_SOURCE__    every DirectShowSource("...") path
+    __STREAMTO3D_FPS_NUM__   the GUI's fps numerator variable (first AssumeFPS argument)
+    __STREAMTO3D_FPS_DEN__   the GUI's fps denominator variable (second AssumeFPS argument)
+  plus one added line before Prefetch that tags integer CFR for av1_qsv.
+  Per clip, Export-StreamTo3DGuiAvs fills the placeholders: source path, and the clip's ffprobe
+  rate (so the GUI's fps=/convertfps=true resample is a no-op, not a DirectShow FRC blend).
+
+  To use new GUI settings, save a GUI output and run once:
+    . .\StreamTo3DGuiTemplate.ps1
+    ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
+#>
+
+$script:StreamTo3DGuiTemplateLeaf = 'StreamTo3D.gui.template.avs'
+$script:StreamTo3DSourcePlaceholder = '__STREAMTO3D_SOURCE__'
+$script:StreamTo3DFpsNumPlaceholder = '__STREAMTO3D_FPS_NUM__'
+$script:StreamTo3DFpsDenPlaceholder = '__STREAMTO3D_FPS_DEN__'
+$script:StreamTo3DCfrTag = 'Last = AssumeFPS(Last, Max(5, Min(120, Round(FrameRate(Last)))), 1) '
+
+function Resolve-StreamTo3DGuiTemplatePath {
+    <# Returns the GUI template path when present, else $null. #>
+    param([string] $ScriptDir = $PSScriptRoot)
+    if ([string]::IsNullOrWhiteSpace($ScriptDir)) { return $null }
+    $candidate = Join-Path $ScriptDir $script:StreamTo3DGuiTemplateLeaf
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        return [System.IO.Path]::GetFullPath($candidate)
+    }
+    return $null
+}
+
+function Test-StreamTo3DSbsFrame {
+    <# Same rule as the passthrough template: w >= 2h - 8 is already full SBS. #>
+    param([int] $Width, [int] $Height)
+    if ($Width -le 0 -or $Height -le 0) { return $false }
+    return ($Width -ge ($Height * 2 - 8))
+}
+
+function ConvertTo-StreamTo3DGuiTemplate {
+    <#
+    .SYNOPSIS
+      One-time: turn a raw StreamTo3D GUI output .avs into the placeholder template.
+      Only the source paths and the fps values become placeholders, plus the CFR tag line.
+    #>
+    param(
+        [Parameter(Mandatory = $true)] [string] $GuiAvsPath,
+        [string] $TemplateOutPath = ''
+    )
+    if ([string]::IsNullOrWhiteSpace($TemplateOutPath)) {
+        $TemplateOutPath = Join-Path $PSScriptRoot $script:StreamTo3DGuiTemplateLeaf
+    }
+    $text = [IO.File]::ReadAllText([System.IO.Path]::GetFullPath($GuiAvsPath))
+
+    $srcRegex = [regex]'(DirectShowSource\s*\(\s*")[^"]+(")'
+    $srcCount = $srcRegex.Matches($text).Count
+    if ($srcCount -lt 1) { throw "No DirectShowSource(`"...`") in GUI output: $GuiAvsPath" }
+    $out = $srcRegex.Replace($text, '${1}' + $script:StreamTo3DSourcePlaceholder + '${2}')
+
+    $fpsMatch = [regex]::Match($out, 'AssumeFPS\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)')
+    if (-not $fpsMatch.Success) { throw "No AssumeFPS(num,den) in GUI output: $GuiAvsPath" }
+    foreach ($pair in @(
+            @($fpsMatch.Groups[1].Value, $script:StreamTo3DFpsNumPlaceholder),
+            @($fpsMatch.Groups[2].Value, $script:StreamTo3DFpsDenPlaceholder))) {
+        $def = [regex]("(?<![\w.])$([regex]::Escape($pair[0]))\s*=\s*\d+")
+        if (-not $def.IsMatch($out)) { throw "No numeric definition of fps variable $($pair[0]): $GuiAvsPath" }
+        $out = $def.Replace($out, "$($pair[0])=$($pair[1])", 1)
+    }
+
+    $prefetch = [regex]::Match($out, '(?<![\w.])Prefetch\s*\(')
+    if ($prefetch.Success) {
+        $out = $out.Insert($prefetch.Index, $script:StreamTo3DCfrTag)
+    } else {
+        $out = $out.TrimEnd() + "`r`n" + $script:StreamTo3DCfrTag.TrimEnd() + "`r`nLast`r`n"
+    }
+
+    [IO.File]::WriteAllText([System.IO.Path]::GetFullPath($TemplateOutPath), $out, [Text.UTF8Encoding]::new($false))
+    Write-Host ("Wrote StreamTo3D GUI template ({0}x source, fps {1}/{2} -> placeholders): {3}" -f `
+        $srcCount, $fpsMatch.Groups[1].Value, $fpsMatch.Groups[2].Value, $TemplateOutPath)
+}
+
+function Export-StreamTo3DGuiAvs {
+    <#
+    .SYNOPSIS
+      Write a per-clip AVS from the GUI template. Returns the AVS path, or $null when the
+      GUI template is absent or the frame is already full SBS (caller uses the passthrough).
+    #>
+    param(
+        [Parameter(Mandatory = $true)] [string] $MediaFullPath,
+        [Parameter(Mandatory = $true)] [string] $AvsOutFullPath,
+        [int64] $FpsNum = 0,
+        [int64] $FpsDen = 0,
+        [int] $Width = 0,
+        [int] $Height = 0,
+        [string] $GuiTemplatePath = ''
+    )
+    if ([string]::IsNullOrWhiteSpace($GuiTemplatePath)) {
+        $GuiTemplatePath = Resolve-StreamTo3DGuiTemplatePath
+    }
+    if ([string]::IsNullOrWhiteSpace($GuiTemplatePath)) {
+        Write-Warning ("StreamTo3D GUI template missing ({0} in individual_transcode); using passthrough template." -f $script:StreamTo3DGuiTemplateLeaf)
+        return $null
+    }
+    if (Test-StreamTo3DSbsFrame -Width $Width -Height $Height) {
+        Write-Host ("Already full SBS ({0}x{1}): passthrough template, not StreamTo3D GUI 2D->3D." -f $Width, $Height)
+        return $null
+    }
+
+    $text = [IO.File]::ReadAllText($GuiTemplatePath)
+    foreach ($ph in @($script:StreamTo3DSourcePlaceholder, $script:StreamTo3DFpsNumPlaceholder, $script:StreamTo3DFpsDenPlaceholder)) {
+        if (-not $text.Contains($ph)) {
+            throw "GUI template missing placeholder $ph (rebuild with ConvertTo-StreamTo3DGuiTemplate): $GuiTemplatePath"
+        }
+    }
+    $mediaFull = [System.IO.Path]::GetFullPath($MediaFullPath)
+    if ($mediaFull.Contains('"')) {
+        throw "Media path cannot contain a double quote for AviSynth: $mediaFull"
+    }
+    if ($FpsNum -le 0 -or $FpsDen -le 0) { $FpsNum = 30000; $FpsDen = 1001 }
+
+    $out = $text.Replace($script:StreamTo3DSourcePlaceholder, $mediaFull)
+    $out = $out.Replace($script:StreamTo3DFpsNumPlaceholder, [string]$FpsNum)
+    $out = $out.Replace($script:StreamTo3DFpsDenPlaceholder, [string]$FpsDen)
+
+    $avsOutFull = [System.IO.Path]::GetFullPath($AvsOutFullPath)
+    $outDir = [System.IO.Path]::GetDirectoryName($avsOutFull)
+    if (-not (Test-Path -LiteralPath $outDir)) {
+        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+    }
+    [IO.File]::WriteAllText($avsOutFull, $out, [Text.UTF8Encoding]::new($false))
+    Write-Host ("Exported StreamTo3D GUI AVS (source + fps {0}/{1}): {2}" -f $FpsNum, $FpsDen, $avsOutFull)
+    return $avsOutFull
+}

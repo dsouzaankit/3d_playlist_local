@@ -21,7 +21,7 @@
   Output under M:\m1_media\3d_fullsbs_trans\fisheye_temp (scripts in individual_transcode\):
    - mezzanine pass 1: fisheye_temp\{base}.fisheye.frag.mp4 (av1_qsv 50M)
    - AVS (one at a time): fisheye_temp\avs\StreamTo3D.fisheye_temp.{sourceFile}.avs
-      (passthrough template; no StreamTo3D MDepan / motion stereo on fisheye mezzanine)
+      (StreamTo3D.gui.template.avs when present: GUI 2D->3D on the mezzanine; else passthrough template)
    - Each prepare run clears fisheye_temp media (mezzanine, avs, logs). Pass-2 overwrites 3d_op_00/3d_op_01 as 60s segments; chase alternates segment_start_number so short rounds still refresh both slots.
 
 .EXAMPLE
@@ -85,6 +85,7 @@ $prepareHeartbeatScript = Join-Path $thisScriptDir 'Get-FisheyePrepareHeartbeat.
 if (Test-Path -LiteralPath $prepareHeartbeatScript -PathType Leaf) {
     . $prepareHeartbeatScript
 }
+. (Join-Path $thisScriptDir 'StreamTo3DGuiTemplate.ps1')
 $resolveStdMediaScript = Join-Path $thisScriptDir 'Resolve-StandardizedMediaPath.ps1'
 if (Test-Path -LiteralPath $resolveStdMediaScript -PathType Leaf) {
     . $resolveStdMediaScript
@@ -642,8 +643,11 @@ function Export-AvsFromFisheyeTemplate {
         [string] $FragMediaFullPath,
         [string] $AvsOutFullPath,
         [string] $SourceMediaFullPath = '',
-        [string] $FfprobeExe = ''
+        [string] $FfprobeExe = '',
+        [switch] $PassthroughOnly
     )
+    # Prefers StreamTo3D.gui.template.avs (StreamTo3D GUI output) via StreamTo3DGuiTemplate.ps1;
+    # $TemplatePath (passthrough) is used when that is missing or the mezzanine is already full SBS.
     if (-not (Test-Path -LiteralPath $TemplatePath)) {
         throw "Template not found: $TemplatePath"
     }
@@ -661,10 +665,22 @@ function Export-AvsFromFisheyeTemplate {
         $fpsNum = $fpsParts.Num
         $fpsDen = $fpsParts.Den
     }
+    $fragPath = [System.IO.Path]::GetFullPath($FragMediaFullPath)
+    if (-not $PassthroughOnly) {
+        # Mezzanine may still be tiny at export time; fall back to the source frame shape.
+        $dims = Get-VideoStreamDimensionsForTemplate -MediaPath $fragPath -FfprobeExe $FfprobeExe
+        if ($null -eq $dims -and -not [string]::IsNullOrWhiteSpace($SourceMediaFullPath)) {
+            $dims = Get-VideoStreamDimensionsForTemplate -MediaPath $SourceMediaFullPath -FfprobeExe $FfprobeExe
+        }
+        $w = if ($null -ne $dims) { $dims.Width } else { 0 }
+        $h = if ($null -ne $dims) { $dims.Height } else { 0 }
+        $guiAvs = Export-StreamTo3DGuiAvs -MediaFullPath $fragPath -AvsOutFullPath $AvsOutFullPath `
+            -FpsNum $fpsNum -FpsDen $fpsDen -Width $w -Height $h
+        if ($null -ne $guiAvs) { return }
+    }
     $qsvFps = ConvertTo-QsvIntegerFrameRateFraction -Num $fpsNum -Den $fpsDen
     $fpsNum = $qsvFps.Num
     $fpsDen = $qsvFps.Den
-    $fragPath = [System.IO.Path]::GetFullPath($FragMediaFullPath)
     $avsContent = $template.Replace($placeholder, $fragPath)
     $avsContent = $avsContent.Replace('StreamTo3D_fps_num=30000', "StreamTo3D_fps_num=$fpsNum")
     $avsContent = $avsContent.Replace('StreamTo3D_fps_den=1001', "StreamTo3D_fps_den=$fpsDen")
@@ -694,6 +710,29 @@ function ConvertTo-QsvIntegerFrameRateFraction {
         if ($snapped -gt 120) { $snapped = 120 }
     }
     return @{ Num = [int64]$snapped; Den = 1L }
+}
+
+function Get-VideoStreamDimensionsForTemplate {
+    param(
+        [string] $MediaPath,
+        [string] $FfprobeExe
+    )
+    if ([string]::IsNullOrWhiteSpace($MediaPath) -or -not (Test-Path -LiteralPath $MediaPath)) { return $null }
+    if (-not $FfprobeExe -or -not (Test-Path -LiteralPath $FfprobeExe)) { return $null }
+    $prevEap = $ErrorActionPreference
+    $raw = $null
+    try {
+        $ErrorActionPreference = 'SilentlyContinue'
+        $raw = & $FfprobeExe -v error -select_streams v:0 -show_entries stream=width,height `
+            -of csv=p=0:s=x -- $MediaPath 2>$null
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    $s = if ($null -eq $raw) { '' } else { ([string]($raw | Select-Object -First 1)).Trim() }
+    if ($s -notmatch '^(\d+)x(\d+)$') { return $null }
+    $w = [int]$Matches[1]; $h = [int]$Matches[2]
+    if ($w -le 0 -or $h -le 0) { return $null }
+    return @{ Width = $w; Height = $h }
 }
 
 function Get-VideoFrameRateFraction {

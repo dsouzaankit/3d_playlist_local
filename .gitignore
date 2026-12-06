@@ -44,5 +44,8 @@ individual_transcode/_test_std_resolve.ps1
 # Large Cursor chat dumps (not source)
 ai/*.json
 
+# StreamTo3D GUI output used as the per-clip AVS template ((c) IWAHDK LTD; keep local, never commit)
+individual_transcode/StreamTo3D.gui.template.avs
+
 # Per-PC Quest session settings (playlist-quest.example.json lists the keys)
 individual_transcode/quest/playlist-quest.json

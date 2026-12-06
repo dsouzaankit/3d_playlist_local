@@ -509,10 +509,10 @@ Run sequence:
 #     Else Resolve-HybridWorkflowRoute (bitrate + codec using the flat* thresholds above):
 #     fisheye -> Run-V360PrepareFisheye.ps1 -AutoChaseTranscode -ChaseSync -SegmentNameSuffix LR_180_FISHEYE
 #               -SegmentOutputDirectory M:\m1_media\3d_fullsbs_trans\hybrid
-#     flat    -> Export StreamTo3D.fisheye_temp.template.avs with source path (no StreamTo3D GUI).
-#               Same idea as flat's per-clip .avs (path + fps filled in), but this template is
-#               passthrough only: DirectShowSource + AssumeFPS integer + StackHorizontal if 2D.
-#               It does not run StreamTo3D 2D->3D / MDepan (unlike the flat GUI .avs).
+#     flat    -> Per-clip .avs from individual_transcode\StreamTo3D.gui.template.avs (StreamTo3D GUI
+#               2D->3D / MDepan; see "StreamTo3D GUI template" below), source path + fps filled in.
+#               Already full SBS (w >= 2h-8) or no GUI template -> passthrough
+#               StreamTo3D.fisheye_temp.template.avs: DirectShowSource + AssumeFPS integer + StackHorizontal if 2D.
 #               then Run-TranscodeFfmpeg -SegmentNameSuffix Full_SBS -OutputDirectory ...\hybrid
 #   Minute segments multiplexed to one folder (Skybox tokens): ...\hybrid\3d_op_%02d_Full_SBS.mkv /
 #     ...\hybrid\3d_op_%02d_LR_180_FISHEYE.mkv / ...\hybrid\3d_op_%02d_LR_180.mkv (as-is). Suffix switches keep the prior pair until the new encode
@@ -525,7 +525,29 @@ Run sequence:
 #   Flat AVS written as 3d_playlist_local\avs\StreamTo3D.flat_temp.{source}.avs
 
 # =============================================================================
-# FISHEYE workflow (v360 mezzanine — bypasses StreamTo3D GUI; no op_logs / ProgramData AVS)
+# StreamTo3D GUI template (individual_transcode\StreamTo3D.gui.template.avs)
+# =============================================================================
+# A StreamTo3D GUI output .avs with placeholders; used by hybrid flat, the context-menu Full-SBS wrap
+# and fisheye pass-2 (StreamTo3DGuiTemplate.ps1). Needs a licensed StreamTo3D install (plugins load from
+# C:\Program Files\StreamTo3D\tools). Gitignored: the script is StreamTo3D's (IWAHDK LTD) — keep it local,
+# never commit it to this public repo; build your own from your GUI output.
+#   Placeholders filled per clip:
+#     __STREAMTO3D_SOURCE__    every DirectShowSource("...") path -> clip (fisheye: mezzanine) path
+#     __STREAMTO3D_FPS_NUM__   GUI fps numerator variable (first AssumeFPS arg) -> ffprobe rate num
+#     __STREAMTO3D_FPS_DEN__   GUI fps denominator variable (second AssumeFPS arg) -> ffprobe rate den
+#     Exact source rate keeps the GUI's fps=/convertfps=true from DirectShow-blending frames.
+#   Added line before Prefetch: AssumeFPS(Last, Round(FrameRate(Last)), 1) — integer CFR for av1_qsv.
+#   Everything else (depth, output layout, 16:9 crop, scene-change, threads) is the GUI's own settings;
+#     e.g. the 16:9 crop turns 640x480 into 1280x360 SBS.
+#   Rebuild after changing GUI settings (save one GUI output .avs, then):
+#     . .\individual_transcode\StreamTo3DGuiTemplate.ps1
+#     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
+#   Skipped (passthrough StreamTo3D.fisheye_temp.template.avs instead): template missing (warning),
+#     clip already full SBS (w >= 2h-8), or -PassthroughOnly on Export-FlatPassthroughAvsFromTemplate /
+#     Export-AvsFromFisheyeTemplate.
+
+# =============================================================================
+# FISHEYE workflow (v360 mezzanine; StreamTo3D GUI template AVS, not the GUI app; no op_logs / ProgramData AVS)
 # =============================================================================
 # Recommended after setup: .\run_batch_fisheye_v360.ps1 beside media_files.txt
 #   Same sync/listings preamble as flat step 1; selective_stdize.ps1 via Start-Process pwsh (visible, non-blocking; survives batch timeout/kill).
@@ -562,7 +584,8 @@ Run sequence:
 #       previous clip does not linger; after 2+ rounds both slots already hold this clip's end.
 #       (No end-of-clip re-encode: it replayed up to the last 120s and held up the next clip.)
 #     Context-menu / -ChaseWorker: same chase logic; see individual_transcode\LOGS.md
-#   AVS: fisheye_temp\avs\StreamTo3D.fisheye_temp.{source}.avs (passthrough template; no StreamTo3D MDepan)
+#   AVS: fisheye_temp\avs\StreamTo3D.fisheye_temp.{source}.avs from the StreamTo3D GUI template (2D->3D on the
+#     mezzanine); passthrough template if the GUI template is missing or the mezzanine is already full SBS.
 #   Context menu (common video types) -> Prepare v360 fisheye + chase DLNA segments:
 #     standardized\{filename} under 3d_playlist_local used when present (generate_media_listings_lcl.py / selective_stdize.ps1)
 #     -WorkflowTimeoutSec 5400 default (same wall-clock as -BatchTimeoutSec, one clip from prepare start; no duration scaling)
