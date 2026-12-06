@@ -242,23 +242,20 @@ function Connect-PlaylistPcWifiToIphone {
     return ''
 }
 
-# ios_3d_loop_segments\windows\lib\Get-LoopSegmentsWifi.ps1 (netsh + WlanScan helpers; self-contained).
-function Get-PlaylistLoopSegmentsWifiLib {
+# A file under ios_3d_loop_segments\windows (the folder of the older shared settings file), or $null.
+function Get-PlaylistLoopSegmentsFile([string] $Relative) {
     $legacy = Get-QuestLegacySettingsPath
     if (-not $legacy) { return $null }
-    $p = Join-Path (Split-Path -Parent $legacy) 'lib\Get-LoopSegmentsWifi.ps1'
+    $p = Join-Path (Split-Path -Parent $legacy) $Relative
     if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
     return $null
 }
 
-# ios_3d_loop_segments\windows\usb\Open-IphoneHotspotScreen.ps1 (next to the older shared settings file).
-function Get-PlaylistHotspotScreenScript {
-    $legacy = Get-QuestLegacySettingsPath
-    if (-not $legacy) { return $null }
-    $p = Join-Path (Split-Path -Parent $legacy) 'usb\Open-IphoneHotspotScreen.ps1'
-    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
-    return $null
-}
+# lib\Get-LoopSegmentsWifi.ps1 (netsh + WlanScan helpers; self-contained).
+function Get-PlaylistLoopSegmentsWifiLib { Get-PlaylistLoopSegmentsFile 'lib\Get-LoopSegmentsWifi.ps1' }
+
+# usb\Open-IphoneHotspotScreen.ps1 (the "Hotspot Screen On" shortcut over USB).
+function Get-PlaylistHotspotScreenScript { Get-PlaylistLoopSegmentsFile 'usb\Open-IphoneHotspotScreen.ps1' }
 
 # ---- Loop Segments phone LAN page (opened at workflow start when the phone answers) ----
 
@@ -295,14 +292,8 @@ function Get-PlaylistCompanionLanUrl {
     return ''
 }
 
-# ios_3d_loop_segments\windows\quest\Watch-LoopSegmentsQuestLanTab.ps1 (the companion's Open on Quest).
-function Get-PlaylistCompanionQuestWatchScript {
-    $legacy = Get-QuestLegacySettingsPath
-    if (-not $legacy) { return $null }
-    $p = Join-Path (Split-Path -Parent $legacy) 'quest\Watch-LoopSegmentsQuestLanTab.ps1'
-    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
-    return $null
-}
+# quest\Watch-LoopSegmentsQuestLanTab.ps1 (the companion's Open on Quest).
+function Get-PlaylistCompanionQuestWatchScript { Get-PlaylistLoopSegmentsFile 'quest\Watch-LoopSegmentsQuestLanTab.ps1' }
 
 # Stop a pending phone LAN page open for -WorkflowPids (Start-PlaylistLocalQuestSession.ps1
 # -CompanionLanPage and the Watch-LoopSegmentsQuestLanTab.ps1 -Once it started with -ParentPid
@@ -311,18 +302,19 @@ function Get-PlaylistCompanionQuestWatchScript {
 # whose workflow is no longer running. Returns how many it stopped.
 function Stop-PlaylistCompanionLanOpen {
     param([int[]] $WorkflowPids = @(), [switch] $Orphaned)
-    $n = 0
+    # One process listing each (a CIM query apiece), filtered per workflow below.
+    $openers = @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestSession.ps1*-CompanionLanPage*')
+    $watchers = @(Get-PlaylistShellProcesses -Like '*Watch-LoopSegmentsQuestLanTab.ps1*-Once*')
     $ids = @($WorkflowPids)
     if ($Orphaned) {
-        $ids += @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestSession.ps1*-CompanionLanPage*' | ForEach-Object {
+        $ids += @($openers | ForEach-Object {
                 if (([string]$_.CommandLine) -match '-WorkflowPid\s+(\d+)' -and -not (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue)) { [int]$Matches[1] }
             })
     }
+    $n = 0
     foreach ($id in @($ids | Where-Object { $_ -gt 0 } | Select-Object -Unique)) {
-        $procs = @(Get-PlaylistShellProcesses -Like '*Start-PlaylistLocalQuestSession.ps1*-CompanionLanPage*' |
-                Where-Object { ([string]$_.CommandLine) -match "-WorkflowPid\s+$id\b" }) +
-            @(Get-PlaylistShellProcesses -Like '*Watch-LoopSegmentsQuestLanTab.ps1*-Once*' |
-                Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$id\b" })
+        $procs = @($openers | Where-Object { ([string]$_.CommandLine) -match "-WorkflowPid\s+$id\b" }) +
+            @($watchers | Where-Object { ([string]$_.CommandLine) -match "-ParentPid\s+$id\b" })
         foreach ($p in $procs) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $n++ } catch {} }
     }
     return $n
