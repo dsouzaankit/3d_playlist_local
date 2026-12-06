@@ -599,7 +599,7 @@ Run sequence:
 #       (No end-of-clip re-encode: it replayed up to the last 120s and held up the next clip.)
 #     Context-menu / -ChaseWorker: same chase logic; see individual_transcode\LOGS.md
 #   AVS: fisheye_temp\avs\StreamTo3D.fisheye_temp.{source}.avs from the StreamTo3D GUI template (2D->3D on the
-#     mezzanine); passthrough template if the GUI template is missing or the mezzanine is already full SBS.
+#     mezzanine); passthrough_sbs.template.avs if the GUI template is missing or the mezzanine is already full SBS.
 #   Context menu (common video types) -> Prepare v360 fisheye + chase DLNA segments:
 #     standardized\{filename} under 3d_playlist_local used when present (generate_media_listings_lcl.py / selective_stdize.ps1)
 #     -WorkflowTimeoutSec 5400 default (same wall-clock as -BatchTimeoutSec, one clip from prepare start; no duration scaling)
