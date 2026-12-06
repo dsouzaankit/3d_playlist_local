@@ -3,8 +3,7 @@
   Use a StreamTo3D GUI output .avs as the per-clip AVS template.
 
 .DESCRIPTION
-  individual_transcode\StreamTo3D.gui.template.avs is a StreamTo3D GUI output with placeholders
-  (the file is gitignored: the script is (c) IWAHDK LTD and stays local):
+  individual_transcode\StreamTo3D.gui.template.avs is a StreamTo3D GUI output with placeholders:
     __STREAMTO3D_SOURCE__    every DirectShowSource("...") path
     __STREAMTO3D_FPS_NUM__   the GUI's fps numerator variable (first AssumeFPS argument)
     __STREAMTO3D_FPS_DEN__   the GUI's fps denominator variable (second AssumeFPS argument)
