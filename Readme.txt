@@ -109,6 +109,13 @@ Run sequence:
 #     Shaders go to %TEMP%\3d_playlist_local_fisheye_shaders\<sha256 of output path>.glsl (no clip names),
 #     pruned after 2 days. Frames still round-trip Vulkan -> system memory -> QSV (no Vulkan/QSV
 #     zero-copy on Windows). Run-TranscodeFfmpeg.ps1 -Fisheye (direct .avs fisheye) still uses CPU v360.
+#   Pass-1 decode stays on the CPU by default (FISHEYE_GPU_DECODE=1 opts in to Vulkan video decode, frames kept
+#     on the GPU; codecs the GPU cannot decode, e.g. VP9, fall back to software; never for .avs input).
+#     4K H.264, Core Ultra 7 258V: GPU decode alone cuts pass-1 CPU 4x (0.60 -> 0.14 CPU-s per media-s), but run
+#     beside pass 2 it made pass 2 slower (1.02x -> 0.90x; with pass 1 capped at 1.5x, 0.97x -> 0.85x) - CPU and
+#     iGPU share one power budget and pass 2 is the bottleneck. May be worth trying on a PC with a discrete GPU.
+#     The GPU filtergraph has no hwupload: libplacebo uploads CPU frames itself (faster: 1080p 4.87x -> 5.83x,
+#     4K SBS .avs 2.26x -> 3.04x, same output).
 #   Pass-2 CPU use (StreamTo3D/AviSynth runs inside the segment-export ffmpeg; its filters - MVTools, DePan,
 #     MaskTools - are CPU-only, so pass 2 is CPU-bound while the GPU idles). Two fixes, both PC agnostic:
 #     1. Prefetch = logical CPU count: Export-StreamTo3DGuiAvs (StreamTo3DGuiTemplate.ps1) rewrites the GUI's

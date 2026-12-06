@@ -323,7 +323,9 @@ function Get-FisheyeGpuFilterComplex {
     $p = ([System.IO.Path]::GetFullPath($ShaderPath) -replace '\\', '/') -replace ':', '\:'
     # sigmoid / linear-light scaling off and no dithering: otherwise the shader's background and colors
     # land in a different light space and come out off (black -> Y=3, shifted saturated colors).
-    return "[0:v]${pre}format=yuv420p,hwupload," +
+    # No hwupload: libplacebo takes Vulkan frames (GPU decode) as they are and uploads software frames
+    # itself (CPU decode fallback, .avs input, unsharp prefilter).
+    return "[0:v]${pre}" +
         "libplacebo=w=${w}:h=${EyeSize}:format=nv12:sigmoid=0:disable_linear=1:dithering=none:custom_shader_path='$p'," +
         "hwdownload,format=nv12,setsar=1[outv]"
 }
@@ -474,7 +476,23 @@ if ($backend -ne 'cpu') {
             -ShaderPath $shaderPath -SharpenAmount $FisheyeSharpen
         $encodeFfmpeg = $gpuExe
         $hwInitArgs = @('-init_hw_device', 'vulkan=vk', '-filter_hw_device', 'vk')
-        $v360Where = "GPU shader (libplacebo/Vulkan via $gpuExe)"
+        # Optional GPU decode (Vulkan video) on the same device: FISHEYE_GPU_DECODE=1. Off by default.
+        # Alone it cuts pass-1 CPU 4x (4K H.264: 0.60 -> 0.14 CPU-s per media-s), but beside pass 2 on a
+        # Core Ultra 7 258V (CPU + iGPU share one power budget) it made pass 2 slower: 1.02x -> 0.90x
+        # uncapped, 0.97x -> 0.85x with pass 1 capped at 1.5x. May help on a PC with a discrete GPU.
+        # Codecs the GPU cannot decode (e.g. VP9 here) fall back to software decode inside ffmpeg.
+        # Not for .avs (AviSynth hands over decoded frames).
+        $decodeWhere = 'CPU decode'
+        if ($inputExt -ne '.avs' -and $env:FISHEYE_GPU_DECODE -eq '1') {
+            $hwInitArgs += @('-hwaccel', 'vulkan', '-hwaccel_device', 'vk')
+            if ($FisheyeSharpen -gt 0) {
+                $decodeWhere = 'GPU decode, frames copied back for unsharp'
+            } else {
+                $hwInitArgs += @('-hwaccel_output_format', 'vulkan')
+                $decodeWhere = 'GPU decode, frames stay on GPU'
+            }
+        }
+        $v360Where = "GPU shader (libplacebo/Vulkan via $gpuExe; $decodeWhere)"
     } elseif ($backend -eq 'gpu') {
         throw ("FisheyeV360Backend=gpu but no ffmpeg with libplacebo + a working Vulkan device" +
             $(if ($inputExt -eq '.avs') { ' + AviSynth' } else { '' }) + " was found. Pass -GpuFfmpeg or set FISHEYE_GPU_FFMPEG.")
