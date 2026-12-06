@@ -49,7 +49,8 @@ $script:PlaylistQuestDefaults = [ordered]@{
     pcWifiConnectWaitSec = 25   # seconds for an IPv4 after connecting (else treated as not joined)
     pcWifiLeaveOther = $true    # no whitelisted AP joined: move the PC's Wi-Fi onto the iPhone hotspot (Quest uses it too)
     pcWifiIphoneHotspot = 'iPhone' # the iPhone hotspot's saved Wi-Fi profile when no iPhone is on USB: name contains this
-    companionLanPage = $true    # workflow run from the Loop Segments companion's phone mount (L:): also open the phone LAN page
+    companionLanPage = $true    # workflow start: also open the Loop Segments phone LAN page when the phone answers
+    companionLanPageProbeSec = 30 # after the control page open: how long to wait for the phone LAN page to answer
     companionLanPageWaitMinutes = 7 # that open's wait for an awake headset, counted after the control page open
 }
 $script:PlaylistQuestLegacyKeys = [ordered]@{
@@ -68,6 +69,7 @@ $script:PlaylistQuestLegacyKeys = [ordered]@{
     pcWifiLeaveOther = ''
     pcWifiIphoneHotspot = ''
     companionLanPage = ''
+    companionLanPageProbeSec = ''
     companionLanPageWaitMinutes = ''
 }
 
@@ -258,33 +260,21 @@ function Get-PlaylistHotspotScreenScript {
     return $null
 }
 
-# ---- Loop Segments companion's phone mount (rclone WebDAV, L: by default) ----
+# ---- Loop Segments phone LAN page (opened at workflow start when the phone answers) ----
 
-# Drive letters the Loop Segments companion's rclone mount runs on: rclone.exe processes whose command
-# line is `mount <remote>:<path> <X:>` with remote = rcloneRemoteName (loop-segments-windows.json,
-# default loopsegments), so a Koofr or other rclone mount never counts. -CommandLines: for tests.
-function Get-PlaylistCompanionMountLetters {
-    param([string[]] $CommandLines = $null)
-    $remote = 'loopsegments'
-    $legacy = Read-QuestJsonFile -Path (Get-QuestLegacySettingsPath)
-    if ($legacy -and $legacy.PSObject.Properties['rcloneRemoteName'] -and -not [string]::IsNullOrWhiteSpace([string]$legacy.rcloneRemoteName)) {
-        $remote = ([string]$legacy.rcloneRemoteName).Trim().TrimEnd(':')
-    }
-    if ($null -eq $CommandLines) {
-        $CommandLines = @(Get-CimInstance Win32_Process -Filter "Name = 'rclone.exe'" -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.CommandLine })
-    }
-    $rx = '(?i)\bmount\s+["'']?' + [regex]::Escape($remote) + ':\S*?["'']?\s+["'']?([A-Za-z]):'
-    return @($CommandLines | ForEach-Object { if ([string]$_ -match $rx) { $Matches[1].ToUpperInvariant() } } | Select-Object -Unique)
-}
-
-# The companion's mount letter -Path (default: this copy of 3d_playlist_local) is on, or '' when it is
-# not on one. A copy synced to the phone (L:\archive\...) runs from there while the companion maps it.
-function Get-PlaylistCompanionMountOf {
-    param([string] $Path = $PSScriptRoot, [string[]] $CommandLines = $null)
-    if ([string]$Path -notmatch '^([A-Za-z]):') { return '' }
-    $letter = $Matches[1].ToUpperInvariant()
-    if (@(Get-PlaylistCompanionMountLetters -CommandLines $CommandLines) -contains $letter) { return $letter }
-    return ''
+# Does the Loop Segments phone LAN page answer at -Url? Any HTTP reply counts (401 included: the page
+# wants its login); no reply within -TimeoutSec (app not running / Keep Alive over, phone off this
+# network) = $false.
+function Test-PlaylistPhoneLanPage {
+    param([string] $Url, [int] $TimeoutSec = 3)
+    if ([string]::IsNullOrWhiteSpace($Url)) { return $false }
+    $client = [System.Net.Http.HttpClient]::new()
+    try {
+        $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSec)
+        $r = $client.GetAsync($Url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        $r.Dispose()
+        return $true
+    } catch { return $false } finally { $client.Dispose() }
 }
 
 # The phone LAN page the companion uses: http://<phoneLanHost>:<lanPort>/ from its

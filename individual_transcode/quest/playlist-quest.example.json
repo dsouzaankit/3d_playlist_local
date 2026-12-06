@@ -13,5 +13,6 @@
   "pcWifiConnectWaitSec": 25,
   "pcWifiLeaveOther": true,
   "companionLanPage": true,
+  "companionLanPageProbeSec": 30,
   "companionLanPageWaitMinutes": 7
 }
