@@ -632,6 +632,10 @@ Run sequence:
 #     The variables are found through the template's diagnostic labels ("Frame stretch: " ...), present in
 #     StreamTo3D 6.0.8+ GUI output; an older GUI output has none, so the panel says so and nothing changes.
 #     Status for the panel: %TEMP%\loopsegments-streamto3d-avs-status.json. Depth Guided sub-options: not exposed.
+#     Persistence: only that settings file, on this PC, until Reset (also survives reboots and template rebuilds).
+#     The page stores nothing (no localStorage): it reads the PC's values each time the panel opens, so every
+#     headset / browser sees the same. The status file is overwritten by each export; until a new run's first
+#     export starts it still describes the last run (the panel then says no export is running).
 #   Rebuild after changing GUI settings (save one GUI output .avs, then from P:\all_scripts\3d_playlist_local):
 #     . .\individual_transcode\StreamTo3DGuiTemplate.ps1
 #     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
