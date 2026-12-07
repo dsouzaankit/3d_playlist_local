@@ -413,6 +413,8 @@ Run sequence:
 #     .cursor/skills/xr-debug).
 #     "3D conversion" (start screen) / "3D" (playback bar): StreamTo3D IPD frame stretch, detect scenes, stabilize
 #     eye views via xr_avs_settings.json; applied from the next minute segment (see "StreamTo3D GUI template").
+#     Each slider has -/+ buttons (one step per tap: 1%, threshold 1%, stabilize 0.5%); taps within 0.5 s save
+#     once, so several taps cost one export restart. Only this project's page has the panel (not Loop Segments').
 #   Push to the headset: quest\Start-PlaylistLocalQuestXr.ps1 (session step 4) waits for the control page open and an
 #     awake headset, then opens http://<host>:<port>/xr?mode=<workflow> in-process with quest_tools'
 #     Open-QuestPage (no sign-in; XR tab in front of the control page), then isSecureContext is read and, when false,
