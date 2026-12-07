@@ -582,8 +582,18 @@ Run sequence:
 #     Advanced Audio Routing / ordered file input: C:\Program Files\StreamTo3D (components\)
 #   AviSynth+ has no path box in Tools. The installer records C:\Program Files\StreamTo3D\tools\AviSynth+
 #     (docs + uninstaller only), but its plugins go to C:\Program Files (x86)\AviSynth+\plugins64+; the GUI
-#     checks <path>\plugins64+\DirectShowSource.dll, so after an update/reinstall it can say "AviSynth+: not found".
-#     Fix (StreamTo3D closed): in HKCU\Software\IWAHDK\StreamTo3D set the REG_BINARY (UTF-8 + NUL) values
+#     checks <path>\plugins64+\DirectShowSource.dll, so after an update/reinstall it can say "AviSynth+: not found"
+#     or "configured path is not usable".
+#     Fix: .\individual_transcode\Repair-StreamTo3DAviSynthPath.ps1 (does both steps below; UAC prompt for the
+#     junction only; close StreamTo3D first for the override; -CheckOnly reports without changing anything,
+#     including the last tools check from the log). Safe to re-run after any StreamTo3D/AviSynth+ update.
+#     By hand (admin PowerShell, once): junction the default path's plugins64+ to the real folder, so both the
+#     installer default ("managed") and the override below pass:
+#       cmd /c mklink /J "C:\Program Files\StreamTo3D\tools\AviSynth+\plugins64+" "C:\Program Files (x86)\AviSynth+\plugins64+"
+#     Undo: rmdir "C:\Program Files\StreamTo3D\tools\AviSynth+\plugins64+" (removes the link only). Re-create it if a
+#     StreamTo3D/AviSynth+ reinstall deletes the tools\AviSynth+ folder.
+#     Also set (StreamTo3D closed; the app can drop it back to "managed" on its own, which the junction covers):
+#     in HKCU\Software\IWAHDK\StreamTo3D the REG_BINARY (UTF-8 + NUL) values
 #     toolInstallation.<hash>.avisynth.mode_h3956435959 = override and
 #     toolInstallation.<hash>.avisynth.path_h3955476889 = C:\Program Files (x86)\AviSynth+
 #     (MVTools / MaskTools: same .libraryPath1 / .libraryPath2 .mode / .path pairs; <hash> may change per install).
