@@ -294,6 +294,16 @@ def read_json(path: str) -> dict:
         return {}
 
 
+def pc_timezone() -> dict:
+    """This PC's UTC offset (minutes) and a short zone name ("India Standard Time" -> "IST"): the page shows
+    times in the PC's local time, not the headset's zone (a Quest left on UTC showed UTC)."""
+    now = _dt.datetime.now().astimezone()
+    name = now.tzname() or ""
+    if " " in name:
+        name = "".join(w[0] for w in name.split() if w[:1].isalpha()).upper()
+    return {"offsetMin": int(now.utcoffset().total_seconds() // 60), "name": name}
+
+
 def avs_settings_state() -> dict:
     defaults = template_avs_values()
     overrides = clamp_avs_settings(read_json(AVS_SETTINGS_PATH))
@@ -304,7 +314,8 @@ def avs_settings_state() -> dict:
         status["running"] = False
     effective = dict(defaults or {}, **overrides) if defaults else None
     return {"available": defaults is not None, "template": defaults, "overrides": overrides,
-            "effective": effective, "ranges": {k: list(v) for k, v in AVS_RANGES.items()}, "status": status}
+            "effective": effective, "ranges": {k: list(v) for k, v in AVS_RANGES.items()}, "status": status,
+            "pcTimezone": pc_timezone()}
 
 
 def avs_status_brief() -> dict | None:

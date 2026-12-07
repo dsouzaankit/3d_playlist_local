@@ -422,6 +422,8 @@ Run sequence:
 #     Full = every frame). Where a change starts: the first segment made with new values is tagged
 #     "new 3D from here: ..." in the file list; a notice + label line show when it starts playing; the panel
 #     says "uses this from m:ss of the clip (slot NN), since hh:mm; first segment with it: <file> (finished ...)".
+#     Its times are the PC's local time with a zone label (e.g. 8:15:36 PM IST; /xr_avs_settings.json pcTimezone),
+#     not the headset's zone: a Quest left on UTC showed UTC.
 #   Push to the headset: quest\Start-PlaylistLocalQuestXr.ps1 (session step 4) waits for the control page open and an
 #     awake headset, then opens http://<host>:<port>/xr?mode=<workflow> in-process with quest_tools'
 #     Open-QuestPage (no sign-in; XR tab in front of the control page), then isSecureContext is read and, when false,

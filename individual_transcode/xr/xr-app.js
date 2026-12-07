@@ -1301,9 +1301,14 @@
       return Number(a[k]) === Number(b[k]);
     });
   }
-  function clock(iso) {
-    var d = new Date(iso);
-    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString();
+  // Times in the PC's local zone (server pcTimezone), not the headset's: a Quest left on UTC showed UTC.
+  function clock(t) {
+    var ms = typeof t === "number" ? t : new Date(t).getTime();
+    if (!isFinite(ms) || ms <= 0) return "";
+    var tz = (state && state.pcTimezone) || null;
+    if (!tz || typeof tz.offsetMin !== "number") return new Date(ms).toLocaleTimeString();
+    var s = new Date(ms + tz.offsetMin * 60000).toLocaleTimeString([], { timeZone: "UTC" });
+    return tz.name ? s + " " + tz.name : s;
   }
   function mmss(sec) {
     sec = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1349,7 +1354,7 @@
       lines.push((st.workflow || "Export") + " uses this from " + mmss(st.fromSec) + " of the clip"
         + (st.slot >= 0 ? " (slot " + String(st.slot).padStart(2, "0") + ")" : "") + ", since " + clock(st.updatedUtc) + "."
         + (fs && fs.name
-          ? " First segment with it: " + fs.name + " (finished " + new Date(Number(fs.modifiedMs)).toLocaleTimeString() + "; tagged in the list)."
+          ? " First segment with it: " + fs.name + " (finished " + clock(Number(fs.modifiedMs)) + "; tagged in the list)."
           : (st.change ? " Its first segment is still being written." : "")));
     } else {
       lines.push("Saved. The export picks it up within a few seconds and switches at the next minute segment.");
