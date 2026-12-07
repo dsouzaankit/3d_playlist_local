@@ -1328,11 +1328,10 @@
     setStatus("Saving…", "warn");
     saveTimer = setTimeout(function () {
       saveTimer = 0;
-      // Only what differs from the template is an override (a reset template change then still applies).
-      var cur = current(), body = {}, tpl = (state && state.template) || {};
-      Object.keys(cur).forEach(function (k) { body[k] = cur[k]; });
+      // All back at the template's values = a reset (no overrides), so a later template rebuild applies.
+      var cur = current(), tpl = (state && state.template) || {};
       var allTemplate = Object.keys(cur).every(function (k) { return Number(tpl[k]) === cur[k]; });
-      post(allTemplate ? { action: "reset" } : body);
+      post(allTemplate ? { action: "reset" } : cur);
     }, 500);
   }
   [el.stretch, el.sceneThr, el.stabThr].forEach(function (r) {

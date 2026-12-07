@@ -1632,6 +1632,8 @@ try {
     $flatEarlierSec = 0.0
     $flatPendingAvs = $false
     $flatAvsLastCheck = [DateTime]::UtcNow
+    # Finished segments so far (-segment_list csv rows): a new row = a segment boundary to restart at.
+    function Get-FlatSegListRows([string] $Path) { @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) }
     if (-not (Get-Variable -Name flatAdaptive -Scope 0 -ErrorAction SilentlyContinue)) { $flatAdaptive = $false; $flatSegList = '' }
     while ($true) {
         if ([DateTime]::UtcNow -ge $transcodeTimeoutAtUtc) {
@@ -1684,7 +1686,7 @@ try {
                 $qNow = Get-QuestLanSegmentBitrateMbps
                 if ($qNow -and $segmentMbps -gt 0 -and [Math]::Abs([int]$qNow.Mbps - $segmentMbps) / [double]$segmentMbps -ge 0.15 -and [int]$qNow.Mbps -ne $flatPendingMbps) {
                     if ($flatPendingMbps -le 0 -and -not $flatPendingAvs) {
-                        $flatPendingRows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }).Count
+                        $flatPendingRows = @(Get-FlatSegListRows $flatSegList).Count
                     }
                     $flatPendingMbps = [int]$qNow.Mbps
                     Write-Host ("[bitrate] PC -> Quest test changed {0}M -> {1}M: restarting the export at the next segment boundary..." -f $segmentMbps, $flatPendingMbps)
@@ -1698,7 +1700,7 @@ try {
                     $chk = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput -CheckOnly
                     if ($chk.Pending) {
                         if ($flatPendingMbps -le 0 -and -not $flatPendingAvs) {
-                            $flatPendingRows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }).Count
+                            $flatPendingRows = @(Get-FlatSegListRows $flatSegList).Count
                         }
                         $flatPendingAvs = $true
                         Write-Host ("[streamto3d] XR page settings changed ({0}): restarting the export at the next segment boundary..." -f $chk.Summary)
@@ -1707,7 +1709,7 @@ try {
                 }
             }
             if ($flatPendingMbps -gt 0 -or $flatPendingAvs) {
-                $rows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })
+                $rows = @(Get-FlatSegListRows $flatSegList)
                 if ($rows.Count -gt $flatPendingRows) {
                     # A segment just finished: resume exactly at its end, in the other wrap slot.
                     $cols = @($rows[$rows.Count - 1] -split ',')
