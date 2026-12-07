@@ -425,6 +425,9 @@ Run sequence:
 #     Full = every frame). Where a change starts: the first segment made with new values is tagged
 #     "new 3D from here: ..." in the file list; a notice + label line show when it starts playing; the panel
 #     says "uses this from m:ss of the clip (slot NN), since hh:mm; first segment with it: <file> (finished ...)".
+#     Looks: the list entry gets a purple bar on its left edge and the tag in light purple under the file name;
+#     the notice is a purple pill, top centre (under the timeout countdown), for 8 s. The 2D page / preview only:
+#     Enter AR / Enter VR hides the web page, so neither shows in the headset's immersive view.
 #     Its times are the PC's local time with a zone label (e.g. 8:15:36 PM IST; /xr_avs_settings.json pcTimezone),
 #     not the headset's zone: a Quest left on UTC showed UTC.
 #   Push to the headset: quest\Start-PlaylistLocalQuestXr.ps1 (session step 4) waits for the control page open and an
