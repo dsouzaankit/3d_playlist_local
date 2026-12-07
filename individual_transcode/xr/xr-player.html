@@ -283,7 +283,7 @@
       <button type="button" class="xr-avs-step" data-for="xr-avs-scene-thr" data-step="1" aria-label="Increase">+</button>
       <output id="xr-avs-scene-thr-val" for="xr-avs-scene-thr"></output>
     </div>
-    <p class="xr-avs-help">At a scene cut, both eyes briefly show the same frame (2D), so the delayed eye never shows the previous shot. The % is how much of the picture must change to count as a cut: lower = more sensitive (more cuts caught, more brief 2D moments).</p>
+    <p class="xr-avs-help">The two eyes are a moment apart, so at a cut one eye briefly shows the old shot. This shows both eyes the same frame for that moment (a split second of 2D). %: how much of the picture must change to count as a cut. Lower catches more cuts (fast motion may flicker to 2D); 100% almost never triggers.</p>
     <div class="xr-avs-row">
       <span><label><input type="checkbox" id="xr-avs-stab"> Stabilize eye views</label></span>
       <button type="button" class="xr-avs-step" data-for="xr-avs-stab-thr" data-step="-1" aria-label="Decrease">−</button>
@@ -291,7 +291,7 @@
       <button type="button" class="xr-avs-step" data-for="xr-avs-stab-thr" data-step="1" aria-label="Increase">+</button>
       <output id="xr-avs-stab-thr-val" for="xr-avs-stab-thr"></output>
     </div>
-    <p class="xr-avs-help">Lines the delayed eye up with the current one using whole-frame motion (pan / zoom), so camera moves do not make the eyes disagree. Full = every frame; a % keeps the unstabilized view on frames where more than that much of the picture changes.</p>
+    <p class="xr-avs-help">Camera shake, pans and zooms between the two moments make the eyes disagree (eye strain). This cancels that camera movement in the second eye. Full = every frame. A % skips frames the camera movement can&rsquo;t be measured on (cuts, flashes, fast action); lower skips more often.</p>
     <div class="xr-avs-row">
       <button type="button" id="xr-avs-reset">Reset to template</button>
     </div>

@@ -421,8 +421,10 @@ Run sequence:
 #     Close: the Close button, the 3D button again, or a click anywhere outside the panel (that click only closes
 #     it: no play/pause toggle, no button under it pressed).
 #     A help line under each setting says what it does (frame stretch = one eye shifted sideways like a wider IPD;
-#     detect scenes = brief 2D at cuts, lower % = more sensitive; stabilize = delayed eye aligned by pan/zoom,
-#     Full = every frame). Where a change starts: the first segment made with new values is tagged
+#     detect scenes = both eyes show the same frame for a split second at a cut, since one eye is a moment behind
+#     and would still show the old shot; % = how much of the picture must change, lower catches more cuts, 100%
+#     almost never triggers; stabilize = camera shake/pan/zoom cancelled in the second eye to ease eye strain,
+#     Full = every frame, a % skips frames the motion can't be measured on, lower skips more). Where a change starts: the first segment made with new values is tagged
 #     "new 3D from here: ..." in the file list; a notice + label line show when it starts playing; the panel
 #     says "uses this from m:ss of the clip (slot NN), since hh:mm; first segment with it: <file> (finished ...)".
 #     Looks: the list entry gets a purple bar on its left edge and the tag in light purple under the file name;
