@@ -1982,6 +1982,22 @@ function Resolve-FfmpegExecutable {
             return $cmd.Source
         }
     }
+    # Fallback: StreamTo3D's bundled ffmpeg. Its folder name carries the version
+    # (ffmpeg-9.0.2-essentials_build), so a StreamTo3D update leaves a stale PATH entry.
+    foreach ($pf in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ([string]::IsNullOrWhiteSpace($pf)) { continue }
+        $toolsDir = [System.IO.Path]::Combine($pf, 'StreamTo3D', 'tools', 'FFmpeg')
+        if (-not (Test-Path -LiteralPath $toolsDir -PathType Container)) { continue }
+        $bundled = Get-ChildItem -LiteralPath $toolsDir -Directory -Filter 'ffmpeg-*' -ErrorAction SilentlyContinue |
+            Sort-Object -Property LastWriteTime -Descending |
+            ForEach-Object { [System.IO.Path]::Combine($_.FullName, 'bin', 'ffmpeg.exe') } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+        if ($bundled) {
+            Write-Warning "ffmpeg not on PATH; using StreamTo3D bundled ffmpeg: $bundled (update PATH to silence this)"
+            return $bundled
+        }
+    }
     return $null
 }
 
