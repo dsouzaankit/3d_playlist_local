@@ -415,6 +415,8 @@ Run sequence:
 #     eye views via xr_avs_settings.json; applied from the next minute segment (see "StreamTo3D GUI template").
 #     Each slider has -/+ buttons (one step per tap: 1%, threshold 1%, stabilize 0.5%); taps within 0.5 s save
 #     once, so several taps cost one export restart. Only this project's page has the panel (not Loop Segments').
+#     Close: the Close button, the 3D button again, or a click anywhere outside the panel (that click only closes
+#     it: no play/pause toggle, no button under it pressed).
 #     A help line under each setting says what it does (frame stretch = one eye shifted sideways like a wider IPD;
 #     detect scenes = brief 2D at cuts, lower % = more sensitive; stabilize = delayed eye aligned by pan/zoom,
 #     Full = every frame). Where a change starts: the first segment made with new values is tagged

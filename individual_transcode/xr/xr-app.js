@@ -1430,4 +1430,12 @@
     b.addEventListener("click", function (e) { e.stopPropagation(); show(panel.hidden); });
   });
   panel.addEventListener("click", function (e) { e.stopPropagation(); });
+  // A click outside the open panel closes it and goes no further (no play/pause toggle, no button under it).
+  // Capture phase, so it runs before the page's own click handlers. A pending save still goes out.
+  document.addEventListener("click", function (e) {
+    if (panel.hidden || panel.contains(e.target)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    show(false);
+  }, true);
 })();
