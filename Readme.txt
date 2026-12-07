@@ -582,6 +582,10 @@ Run sequence:
 #     PC screen capture         C:\Program Files\StreamTo3D\tools\ScreenCaptureRecorder
 #     Effective MVTools (6.2)   C:\Program Files\StreamTo3D\components\Stereo Input\StreamTo3DDeterministicMVTools2.dll
 #     Advanced Audio Routing / ordered file input: C:\Program Files\StreamTo3D (components\)
+#   ffmpeg for the batch scripts: the user PATH should hold the FFmpeg bin above. Its folder name carries the
+#     version, so a StreamTo3D update leaves a stale PATH entry; Resolve-FfmpegExecutable
+#     (Invoke-LeafFfmpegControl.ps1) then falls back to the newest tools\FFmpeg\ffmpeg-*\bin\ffmpeg.exe and
+#     warns "ffmpeg not on PATH". Update the PATH entry to the new folder to silence it.
 #   AviSynth+ has no path box in Tools. The installer records C:\Program Files\StreamTo3D\tools\AviSynth+
 #     (docs + uninstaller only), but its plugins go to C:\Program Files (x86)\AviSynth+\plugins64+; the GUI
 #     checks <path>\plugins64+\DirectShowSource.dll, so after an update/reinstall it can say "AviSynth+: not found"
