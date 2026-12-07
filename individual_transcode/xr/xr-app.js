@@ -1341,6 +1341,19 @@
     r.addEventListener("pointerup", function () { editing = false; });
   });
   [el.scene, el.stab].forEach(function (c) { c.addEventListener("change", queueSave); });
+  // -/+ : one step per tap (easier than dragging with a Quest controller); taps within 0.5 s save once.
+  Array.prototype.forEach.call(panel.querySelectorAll(".xr-avs-step"), function (b) {
+    b.addEventListener("click", function () {
+      var r = document.getElementById(b.getAttribute("data-for"));
+      if (!r) return;
+      var v = Number(r.value) + Number(b.getAttribute("data-step")) * (Number(r.step) || 1);
+      v = Math.min(Number(r.max), Math.max(Number(r.min), v));
+      if (v === Number(r.value)) return;
+      r.value = String(v);
+      editing = false;
+      queueSave();
+    });
+  });
   el.reset.addEventListener("click", function () { clearTimeout(saveTimer); saveTimer = 0; editing = false; post({ action: "reset" }); });
 
   function poll() {
