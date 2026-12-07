@@ -1784,7 +1784,7 @@ try {
             }
         }
         if ($avsFirstSegList) {
-            $firstRow = @(Get-Content -LiteralPath $avsFirstSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) | Select-Object -First 1
+            $firstRow = Get-FlatSegListRows $avsFirstSegList | Select-Object -First 1
             if ($firstRow) {
                 Set-StreamTo3DLiveFirstSegment -SegmentPath (Join-Path $root ([System.IO.Path]::GetFileName((@($firstRow -split ',')[0]).Trim('"'))))
                 $avsFirstSegList = ''
