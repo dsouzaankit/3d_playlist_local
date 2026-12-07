@@ -639,8 +639,8 @@ Run sequence:
 #   Added line before Prefetch: AssumeFPS(Last, Round(FrameRate(Last)), 1) — integer CFR for av1_qsv.
 #   Everything else (depth, output layout, 16:9 crop, threads) is the GUI's own settings; frame stretch,
 #     scene detection and stabilization too, unless changed from the XR page (below). Current template defaults:
-#     IPD frame stretch 4% (lowered by hand from the GUI's 8%; a rebuild takes the GUI's value, so set 4% there
-#     first), detect scenes on at 10%, stabilize on at Full;
+#     IPD frame stretch 4% (set in the GUI; a rebuild takes the GUI's values), detect scenes on at 10%,
+#     stabilize on at Full;
 #     e.g. the 16:9 crop turns 640x480 into 1280x360 SBS.
 #   XR page overrides (individual_transcode\StreamTo3DLiveSettings.ps1): the Quest XR page's "3D conversion"
 #     panel (also "3D" in the playback bar) sets IPD frame stretch (0-30%), Detect scenes (+ threshold 1-100%)
@@ -663,6 +663,8 @@ Run sequence:
 #   Rebuild after changing GUI settings (save one GUI output .avs, then from P:\all_scripts\3d_playlist_local):
 #     . .\individual_transcode\StreamTo3DGuiTemplate.ps1
 #     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
+#     One click instead: double-click individual_transcode\Rebuild-StreamTo3DGuiTemplate.cmd and pick the
+#     GUI output .avs, or drop the .avs onto it (same as running StreamTo3DGuiTemplate.ps1 directly).
 #     Overwrites individual_transcode\StreamTo3D.gui.template.avs; the next run uses it.
 #     It says whether the new template supports the XR page 3D conversion settings, and warns when saved XR
 #     overrides would still replace the new GUI values (Reset to template in the panel to use the GUI's).

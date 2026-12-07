@@ -20,7 +20,16 @@
     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
   It reports whether the new template supports the XR page settings, and warns when saved XR overrides
   would still replace the new GUI values.
+
+  One click: double-click Rebuild-StreamTo3DGuiTemplate.cmd (file picker), or drop the GUI output .avs
+  onto it. Running this script directly (not dot-sourced) does the same:
+    .\StreamTo3DGuiTemplate.ps1 ['<GUI output>.avs'] [-NoPause]
 #>
+param(
+    # Distinct names: workflows dot-source this file, and these land in their scope.
+    [string] $StreamTo3DGuiOutputAvs = '',
+    [switch] $NoPause
+)
 
 $script:StreamTo3DGuiTemplateLeaf = 'StreamTo3D.gui.template.avs'
 $script:StreamTo3DSourcePlaceholder = '__STREAMTO3D_SOURCE__'
@@ -207,4 +216,31 @@ function Write-AvsTemplateChoice {
     $leaf = [System.IO.Path]::GetFileName($TemplatePath)
     $note = if ([string]::IsNullOrWhiteSpace($Reason)) { '' } else { " ($Reason)" }
     Write-Host "AVS template: $leaf$note"
+}
+
+# Direct execution (-File / & / Rebuild-StreamTo3DGuiTemplate.cmd): rebuild the template from a GUI output.
+# Dot-sourced (.) by the workflows: only the functions above are loaded.
+if ($MyInvocation.InvocationName -ne '.') {
+    $guiAvs = $StreamTo3DGuiOutputAvs
+    if ([string]::IsNullOrWhiteSpace($guiAvs)) {
+        Add-Type -AssemblyName System.Windows.Forms
+        $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+        $dlg = New-Object System.Windows.Forms.OpenFileDialog -Property @{
+            Title  = 'Pick the StreamTo3D GUI output .avs to use as the template'
+            Filter = 'AviSynth script (*.avs)|*.avs|All files (*.*)|*.*'
+        }
+        $picked = $dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK
+        $owner.Dispose()
+        if (-not $picked) { Write-Host 'No file picked; template unchanged.'; exit 1 }
+        $guiAvs = $dlg.FileName
+    }
+    $exitCode = 0
+    try {
+        ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath $guiAvs
+    } catch {
+        Write-Host ("Template not rebuilt (current one kept): {0}" -f $_.Exception.Message) -ForegroundColor Red
+        $exitCode = 1
+    }
+    if (-not $NoPause) { [void](Read-Host 'Press Enter to close') }
+    exit $exitCode
 }
