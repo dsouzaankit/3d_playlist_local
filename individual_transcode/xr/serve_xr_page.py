@@ -95,6 +95,16 @@ PERSIST_RE = re.compile(r"^\S+ (playback-|stall-advance|media-error)")
 # 2026-12-07T14:45:36.123Z -> 2026-12-07T20:15:36.123+05:30 (still one word, so PERSIST_RE matches).
 UTC_STAMP_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)(?=\s|$)")
 
+# StreamTo3D settings from the page (..\StreamTo3DLiveSettings.ps1 applies them to the clip AVS at the next
+# minute segment). Overrides only: a key absent = the GUI template's value.
+GUI_TEMPLATE_PATH = os.path.join(os.path.dirname(HERE), "StreamTo3D.gui.template.avs")
+AVS_SETTINGS_PATH = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                                 "3d_playlist_local", "streamto3d-avs-settings.json")
+AVS_STATUS_PATH = os.path.join(TEMP, "loopsegments-streamto3d-avs-status.json")
+# Same names and inclusive ranges as StreamTo3DLiveSettings.ps1 ($script:StreamTo3DLiveKnobRanges).
+AVS_RANGES = {"frameStretch": (0, 30), "sceneDetect": (0, 1), "sceneThreshold": (1, 100),
+              "stabilize": (0, 1), "stabilizeThreshold": (0, 40)}
+
 
 def local_stamp(line: str) -> str:
     m = UTC_STAMP_RE.match(line)
@@ -105,15 +115,6 @@ def local_stamp(line: str) -> str:
         return line
     local = _dt.datetime.fromtimestamp(t).astimezone().isoformat(timespec="milliseconds")
     return local + line[m.end():]
-# StreamTo3D settings from the page (..\StreamTo3DLiveSettings.ps1 applies them to the clip AVS at the next
-# minute segment). Overrides only: a key absent = the GUI template's value.
-GUI_TEMPLATE_PATH = os.path.join(os.path.dirname(HERE), "StreamTo3D.gui.template.avs")
-AVS_SETTINGS_PATH = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
-                                 "3d_playlist_local", "streamto3d-avs-settings.json")
-AVS_STATUS_PATH = os.path.join(TEMP, "loopsegments-streamto3d-avs-status.json")
-# Same names and inclusive ranges as StreamTo3DLiveSettings.ps1 ($script:StreamTo3DLiveKnobRanges).
-AVS_RANGES = {"frameStretch": (0, 30), "sceneDetect": (0, 1), "sceneThreshold": (1, 100),
-              "stabilize": (0, 1), "stabilizeThreshold": (0, 40)}
 
 
 def log(msg: str) -> None:
@@ -318,14 +319,19 @@ def pc_timezone() -> dict:
     return {"offsetMin": int(now.utcoffset().total_seconds() // 60), "name": name}
 
 
+def status_writer_alive(status: dict) -> bool:
+    """Is the export that wrote AVS_STATUS_PATH (its "pid") still running?"""
+    try:
+        return pid_alive(int(status.get("pid", 0)))
+    except (TypeError, ValueError):
+        return False
+
+
 def avs_settings_state() -> dict:
     defaults = template_avs_values()
     overrides = clamp_avs_settings(read_json(AVS_SETTINGS_PATH))
     status = read_json(AVS_STATUS_PATH)
-    try:
-        status["running"] = pid_alive(int(status.get("pid", 0)))
-    except (TypeError, ValueError):
-        status["running"] = False
+    status["running"] = status_writer_alive(status)
     effective = dict(defaults or {}, **overrides) if defaults else None
     return {"available": defaults is not None, "template": defaults, "overrides": overrides,
             "effective": effective, "ranges": {k: list(v) for k, v in AVS_RANGES.items()}, "status": status,
@@ -338,10 +344,7 @@ def avs_status_brief() -> dict | None:
     st = read_json(AVS_STATUS_PATH)
     if not st.get("workflow"):
         return None
-    try:
-        running = pid_alive(int(st.get("pid", 0)))
-    except (TypeError, ValueError):
-        running = False
+    running = status_writer_alive(st)
     keep = ("state", "workflow", "values", "fromSec", "slot", "change", "updatedUtc", "firstSegment")
     return dict({k: st.get(k) for k in keep}, running=running)
 

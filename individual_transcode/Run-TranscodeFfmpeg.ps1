@@ -1584,6 +1584,7 @@ try {
     $avsLiveWorkflow = [System.IO.Path]::GetFileName($root.TrimEnd('\', '/'))
     $avsLiveSig = ''
     $avsLiveOn = $false
+    $avsFirstSegFile = ''   # fisheye round: the segment this ffmpeg writes, when it starts new values
     if ($fullInput.EndsWith('.avs', [StringComparison]::OrdinalIgnoreCase) -and (Get-Command Sync-StreamTo3DAvsLiveSettings -ErrorAction SilentlyContinue)) {
         $avsLiveSig = Get-StreamTo3DLiveSettingsSignature
         $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
@@ -1597,7 +1598,6 @@ try {
             }
         }
     }
-    if (-not (Get-Variable -Name avsFirstSegFile -Scope 0 -ErrorAction SilentlyContinue)) { $avsFirstSegFile = '' }
     $avsFirstSegList = ''
     if (-not (Get-Variable -Name flatAvsLive -Scope 0 -ErrorAction SilentlyContinue)) { $flatAvsLive = $false }
     $flatAvsLive = $flatAvsLive -and $avsLiveOn

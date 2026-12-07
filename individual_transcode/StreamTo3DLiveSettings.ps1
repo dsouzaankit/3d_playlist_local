@@ -293,7 +293,7 @@ function Set-StreamTo3DLiveFirstSegment {
     if ($null -eq $prev -or $prev.state -ne 'applied') { return }
     try { $fi = [IO.FileInfo]::new($SegmentPath) } catch { return }
     if (-not $fi.Exists) { return }
-    $mtimeMs = [int64](($fi.LastWriteTimeUtc - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds)
+    $mtimeMs = [DateTimeOffset]::new($fi.LastWriteTimeUtc).ToUnixTimeMilliseconds()
     $prev | Add-Member -NotePropertyName firstSegment -NotePropertyValue ([ordered]@{
             name       = $fi.Name
             modifiedMs = $mtimeMs
