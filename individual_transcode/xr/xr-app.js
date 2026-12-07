@@ -860,7 +860,7 @@
   function isXrChromeTarget(el) {
     if (!el || !el.closest) return false;
     return !!el.closest(
-      "#xr-transport, #xr-reopen, #overlay,"
+      "#xr-transport, #xr-reopen, #overlay, #xr-avs-panel,"
       + " .a-enter-vr, .a-enter-ar, .a-dialog, .a-modal, button, input, select, a, label"
     );
   }
@@ -1203,4 +1203,158 @@
     });
   })();
   refreshPlaylists();
+})();
+
+// StreamTo3D conversion settings (IPD frame stretch, detect scenes, stabilize eye views). The server keeps
+// them in streamto3d-avs-settings.json; Run-TranscodeFfmpeg.ps1 rewrites the clip's AVS and restarts the
+// export at the next minute segment, so a change shows from the segment after the one being written.
+(function () {
+  var panel = document.getElementById("xr-avs-panel");
+  if (!panel) return;
+  var URL_ = "xr_avs_settings.json";
+  var el = {
+    stretch: document.getElementById("xr-avs-stretch"),
+    stretchVal: document.getElementById("xr-avs-stretch-val"),
+    scene: document.getElementById("xr-avs-scene"),
+    sceneThr: document.getElementById("xr-avs-scene-thr"),
+    sceneThrVal: document.getElementById("xr-avs-scene-thr-val"),
+    stab: document.getElementById("xr-avs-stab"),
+    stabThr: document.getElementById("xr-avs-stab-thr"),
+    stabThrVal: document.getElementById("xr-avs-stab-thr-val"),
+    reset: document.getElementById("xr-avs-reset"),
+    close: document.getElementById("xr-avs-close"),
+    status: document.getElementById("xr-avs-status")
+  };
+  var state = null;
+  var editing = false;   // a slider is held: do not overwrite it from a poll
+  var saveTimer = 0;
+  var pollTimer = 0;
+  var sending = 0;
+
+  function stabText(v) { return v <= 0 ? "Full" : (v / 2) + "%"; }
+  function summary(v) {
+    if (!v) return "";
+    return "stretch " + v.frameStretch + "%, scenes "
+      + (v.sceneDetect ? v.sceneThreshold + "%" : "off") + ", stabilize "
+      + (v.stabilize ? stabText(v.stabilizeThreshold).toLowerCase() : "off");
+  }
+  function same(a, b) {
+    if (!a || !b) return false;
+    return ["frameStretch", "sceneDetect", "sceneThreshold", "stabilize", "stabilizeThreshold"].every(function (k) {
+      return Number(a[k]) === Number(b[k]);
+    });
+  }
+  function clock(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString();
+  }
+  function mmss(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function labels() {
+    el.stretchVal.textContent = el.stretch.value + "%";
+    el.sceneThrVal.textContent = el.sceneThr.value + "%";
+    el.stabThrVal.textContent = stabText(Number(el.stabThr.value));
+    el.sceneThr.parentNode.classList.toggle("off", !el.scene.checked);
+    el.stabThr.parentNode.classList.toggle("off", !el.stab.checked);
+  }
+  function setStatus(text, cls) {
+    el.status.textContent = text;
+    el.status.className = cls || "";
+  }
+  function render() {
+    if (!state) return;
+    if (!state.available) {
+      setStatus("StreamTo3D.gui.template.avs has no settings labels: rebuild it from StreamTo3D 6.0.8+ GUI output.", "bad");
+      return;
+    }
+    var v = state.effective;
+    if (!editing && !saveTimer && !sending) {
+      el.stretch.value = v.frameStretch;
+      el.scene.checked = !!v.sceneDetect;
+      el.sceneThr.value = v.sceneThreshold;
+      el.stab.checked = !!v.stabilize;
+      el.stabThr.value = v.stabilizeThreshold;
+      labels();
+    }
+    var st = state.status || {};
+    var custom = Object.keys(state.overrides || {}).length > 0;
+    var lines = ["Template: " + summary(state.template) + (custom ? "" : " (in use)") + "."];
+    var cls = "";
+    if (!st.running) {
+      lines.push("No export running: applies when the next clip's export starts.");
+    } else if (st.state === "pending") {
+      lines.push("Saved. " + (st.workflow || "Export") + " restarts at the next minute segment with the new settings…");
+      cls = "warn";
+    } else if (same(st.values, v)) {
+      lines.push((st.workflow || "Export") + " uses this from " + mmss(st.fromSec) + " of the clip"
+        + (st.slot >= 0 ? " (slot " + String(st.slot).padStart(2, "0") + ")" : "") + ", since " + clock(st.updatedUtc) + ".");
+    } else {
+      lines.push("Saved. The export picks it up within a few seconds and switches at the next minute segment.");
+      cls = "warn";
+    }
+    setStatus(lines.join(" "), cls);
+  }
+  function load() {
+    return fetch(URL_, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      state = j;
+      render();
+    }).catch(function (e) { setStatus("Could not load settings: " + e, "bad"); });
+  }
+  function post(body) {
+    sending++;
+    return fetch(URL_, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        sending--;
+        if (j && j.ok) { state = j; render(); }
+        else setStatus("Not saved: " + ((j && j.error) || "server error"), "bad");
+      })
+      .catch(function (e) { sending--; setStatus("Not saved: " + e, "bad"); });
+  }
+  function current() {
+    return {
+      frameStretch: Number(el.stretch.value),
+      sceneDetect: el.scene.checked ? 1 : 0,
+      sceneThreshold: Number(el.sceneThr.value),
+      stabilize: el.stab.checked ? 1 : 0,
+      stabilizeThreshold: Number(el.stabThr.value)
+    };
+  }
+  function queueSave() {
+    labels();
+    clearTimeout(saveTimer);
+    setStatus("Saving…", "warn");
+    saveTimer = setTimeout(function () {
+      saveTimer = 0;
+      // Only what differs from the template is an override (a reset template change then still applies).
+      var cur = current(), body = {}, tpl = (state && state.template) || {};
+      Object.keys(cur).forEach(function (k) { body[k] = cur[k]; });
+      var allTemplate = Object.keys(cur).every(function (k) { return Number(tpl[k]) === cur[k]; });
+      post(allTemplate ? { action: "reset" } : body);
+    }, 500);
+  }
+  [el.stretch, el.sceneThr, el.stabThr].forEach(function (r) {
+    r.addEventListener("input", function () { editing = true; labels(); });
+    r.addEventListener("change", function () { editing = false; queueSave(); });
+    r.addEventListener("pointerup", function () { editing = false; });
+  });
+  [el.scene, el.stab].forEach(function (c) { c.addEventListener("change", queueSave); });
+  el.reset.addEventListener("click", function () { clearTimeout(saveTimer); saveTimer = 0; editing = false; post({ action: "reset" }); });
+
+  function poll() {
+    clearTimeout(pollTimer);
+    if (panel.hidden) return;
+    load().then(function () { pollTimer = setTimeout(poll, 3000); });
+  }
+  function show(on) {
+    panel.hidden = !on;
+    if (on) poll(); else clearTimeout(pollTimer);
+  }
+  el.close.addEventListener("click", function () { show(false); });
+  Array.prototype.forEach.call(document.querySelectorAll(".xr-avs-open"), function (b) {
+    b.addEventListener("click", function (e) { e.stopPropagation(); show(panel.hidden); });
+  });
+  panel.addEventListener("click", function (e) { e.stopPropagation(); });
 })();

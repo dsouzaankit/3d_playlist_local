@@ -411,6 +411,8 @@ Run sequence:
 #     Fullscreen fine.
 #     Chroma keys the fisheye background (below). xr_debug.json keeps the page's debug ring (see the iOS repo's
 #     .cursor/skills/xr-debug).
+#     "3D conversion" (start screen) / "3D" (playback bar): StreamTo3D IPD frame stretch, detect scenes, stabilize
+#     eye views via xr_avs_settings.json; applied from the next minute segment (see "StreamTo3D GUI template").
 #   Push to the headset: quest\Start-PlaylistLocalQuestXr.ps1 (session step 4) waits for the control page open and an
 #     awake headset, then opens http://<host>:<port>/xr?mode=<workflow> in-process with quest_tools'
 #     Open-QuestPage (no sign-in; XR tab in front of the control page), then isSecureContext is read and, when false,
@@ -610,12 +612,26 @@ Run sequence:
 #     Errors (no AVS written): clip path containing " ; template missing a placeholder (rebuild with
 #     ConvertTo-StreamTo3DGuiTemplate).
 #   Added line before Prefetch: AssumeFPS(Last, Round(FrameRate(Last)), 1) — integer CFR for av1_qsv.
-#   Everything else (depth, output layout, 16:9 crop, scene-change, threads) is the GUI's own settings;
+#   Everything else (depth, output layout, 16:9 crop, threads) is the GUI's own settings; frame stretch,
+#     scene detection and stabilization too, unless changed from the XR page (below);
 #     e.g. the 16:9 crop turns 640x480 into 1280x360 SBS.
+#   XR page overrides (individual_transcode\StreamTo3DLiveSettings.ps1): the Quest XR page's "3D conversion"
+#     panel (also "3D" in the playback bar) sets IPD frame stretch (0-30%), Detect scenes (+ threshold 1-100%)
+#     and Stabilize eye views (+ threshold, 0 = full). Saved by serve_xr_page.py to
+#     %LOCALAPPDATA%\3d_playlist_local\streamto3d-avs-settings.json (overrides only; Reset = template values;
+#     kept across runs). Run-TranscodeFfmpeg.ps1 writes them into the clip's AVS before each ffmpeg start;
+#     a flat export checks the file every 2 s and restarts at the next minute-segment boundary (-ss at the
+#     finished segment's end, next wrap slot, same path as a bitrate change); fisheye pass-2 rounds restart
+#     every minute anyway. So the segment after the one being written uses the new values.
+#     The variables are found through the template's diagnostic labels ("Frame stretch: " ...), present in
+#     StreamTo3D 6.0.8+ GUI output; an older GUI output has none, so the panel says so and nothing changes.
+#     Status for the panel: %TEMP%\loopsegments-streamto3d-avs-status.json. Depth Guided sub-options: not exposed.
 #   Rebuild after changing GUI settings (save one GUI output .avs, then from P:\all_scripts\3d_playlist_local):
 #     . .\individual_transcode\StreamTo3DGuiTemplate.ps1
 #     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
 #     Overwrites individual_transcode\StreamTo3D.gui.template.avs; the next run uses it.
+#     It says whether the new template supports the XR page 3D conversion settings, and warns when saved XR
+#     overrides would still replace the new GUI values (Reset to template in the panel to use the GUI's).
 #     -TemplateOutPath '<path>.avs' writes elsewhere (the workflow only reads individual_transcode\).
 #     No DirectShowSource path, no AssumeFPS(num,den), or no numeric fps value -> error; current template kept.
 #   Skipped (passthrough_sbs.template.avs instead): template missing (warning),

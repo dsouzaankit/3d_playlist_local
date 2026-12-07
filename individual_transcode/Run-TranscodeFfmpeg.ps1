@@ -256,6 +256,10 @@ $hybridRouteScript = Join-Path $thisScriptDir 'Resolve-HybridWorkflowRoute.ps1'
 if (Test-Path -LiteralPath $hybridRouteScript -PathType Leaf) {
     . $hybridRouteScript
 }
+$streamTo3DLiveScript = Join-Path $thisScriptDir 'StreamTo3DLiveSettings.ps1'
+if (Test-Path -LiteralPath $streamTo3DLiveScript -PathType Leaf) {
+    . $streamTo3DLiveScript
+}
 $script:TranscodeAllowEnterCancel = $AllowEnterCancel.IsPresent -or $ContextMenu.IsPresent
 $script:TranscodeEnterCancelled = $false
 if ($ContextMenu.IsPresent -and [string]::IsNullOrWhiteSpace($SegmentNameSuffix)) {
@@ -1524,10 +1528,21 @@ try {
         $questHelperFlat = Join-Path $PSScriptRoot 'Get-QuestLanSegmentBitrate.ps1'
         if (Test-Path -LiteralPath $questHelperFlat -PathType Leaf) { . $questHelperFlat } else { $flatAdaptive = $false }
     }
-    if ($flatAdaptive) {
+    # StreamTo3D settings from the XR page (StreamTo3DLiveSettings.ps1): a change restarts the export at the
+    # next segment boundary with the rewritten AVS, like a bitrate change.
+    $flatAvsLive = (-not $isFisheyeTempPass2) -and
+        $fullInput.EndsWith('.avs', [StringComparison]::OrdinalIgnoreCase) -and
+        [bool](Get-Command Test-StreamTo3DGuiAvs -ErrorAction SilentlyContinue) -and
+        (Test-StreamTo3DGuiAvs -AvsPath $fullInput)
+    if ($flatAdaptive -or $flatAvsLive) {
         $flatSegList = Join-Path $env:TEMP ('loopsegments-flat-seglist-{0}.csv' -f [guid]::NewGuid().ToString('N').Substring(0, 10))
         $segmentMuxerOutArgs = @($segmentMuxerOutArgs) + @('-segment_list', $flatSegList, '-segment_list_type', 'csv')
+    }
+    if ($flatAdaptive) {
         Write-Host 'DLNA segment bitrate follows the PC -> Quest test: a new result (>= 15% off) restarts the export at the next segment boundary.'
+    }
+    if ($flatAvsLive) {
+        Write-Host 'StreamTo3D settings follow the XR page: a change restarts the export at the next segment boundary.'
     }
     $segmentAudioArgs = if ($isFisheyeTempPass2) {
         @('-c:a', 'aac', '-b:a', '192k', '-ar', '48000')
@@ -1565,6 +1580,21 @@ try {
     }
 
     $failureLogCommandLine = $commandLine
+    # XR page StreamTo3D settings into this clip's GUI AVS (a fisheye chase round starts here every minute).
+    $avsLiveWorkflow = [System.IO.Path]::GetFileName($root.TrimEnd('\', '/'))
+    $avsLiveSig = ''
+    $avsLiveOn = $false
+    if ($fullInput.EndsWith('.avs', [StringComparison]::OrdinalIgnoreCase) -and (Get-Command Sync-StreamTo3DAvsLiveSettings -ErrorAction SilentlyContinue)) {
+        $avsLiveSig = Get-StreamTo3DLiveSettingsSignature
+        $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
+        if ($avsLive.IsGui) {
+            $avsLiveOn = $true
+            Write-Host ("StreamTo3D settings{0}: {1}" -f $(if ($avsLive.Changed) { ' (XR page, rewritten into AVS)' } else { '' }), $avsLive.Summary)
+            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $DlnaSegmentStartNumber -Workflow $avsLiveWorkflow
+        }
+    }
+    if (-not (Get-Variable -Name flatAvsLive -Scope 0 -ErrorAction SilentlyContinue)) { $flatAvsLive = $false }
+    $flatAvsLive = $flatAvsLive -and $avsLiveOn
     $parentLost = $false
     if ($OrchestratorPid -gt 0) {
         Write-Host "Watching orchestrator: pid=$OrchestratorPid startUtc='$OrchestratorStartTimeUtc'"
@@ -1600,6 +1630,8 @@ try {
     $flatPendingRows = 0
     $flatRestarts = 0
     $flatEarlierSec = 0.0
+    $flatPendingAvs = $false
+    $flatAvsLastCheck = [DateTime]::UtcNow
     if (-not (Get-Variable -Name flatAdaptive -Scope 0 -ErrorAction SilentlyContinue)) { $flatAdaptive = $false; $flatSegList = '' }
     while ($true) {
         if ([DateTime]::UtcNow -ge $transcodeTimeoutAtUtc) {
@@ -1646,17 +1678,35 @@ try {
             Stop-ProcessTreeByPid -PidToKill $ffProc.Id
             break
         }
-        if ($flatAdaptive) {
-            if (([DateTime]::UtcNow - $flatLastCheck).TotalSeconds -ge 5) {
+        if ($flatAdaptive -or $flatAvsLive) {
+            if ($flatAdaptive -and ([DateTime]::UtcNow - $flatLastCheck).TotalSeconds -ge 5) {
                 $flatLastCheck = [DateTime]::UtcNow
                 $qNow = Get-QuestLanSegmentBitrateMbps
                 if ($qNow -and $segmentMbps -gt 0 -and [Math]::Abs([int]$qNow.Mbps - $segmentMbps) / [double]$segmentMbps -ge 0.15 -and [int]$qNow.Mbps -ne $flatPendingMbps) {
+                    if ($flatPendingMbps -le 0 -and -not $flatPendingAvs) {
+                        $flatPendingRows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }).Count
+                    }
                     $flatPendingMbps = [int]$qNow.Mbps
-                    $flatPendingRows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }).Count
                     Write-Host ("[bitrate] PC -> Quest test changed {0}M -> {1}M: restarting the export at the next segment boundary..." -f $segmentMbps, $flatPendingMbps)
                 }
             }
-            if ($flatPendingMbps -gt 0) {
+            if ($flatAvsLive -and ([DateTime]::UtcNow - $flatAvsLastCheck).TotalSeconds -ge 2) {
+                $flatAvsLastCheck = [DateTime]::UtcNow
+                $sigNow = Get-StreamTo3DLiveSettingsSignature
+                if ($sigNow -ne $avsLiveSig) {
+                    $avsLiveSig = $sigNow
+                    $chk = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput -CheckOnly
+                    if ($chk.Pending) {
+                        if ($flatPendingMbps -le 0 -and -not $flatPendingAvs) {
+                            $flatPendingRows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }).Count
+                        }
+                        $flatPendingAvs = $true
+                        Write-Host ("[streamto3d] XR page settings changed ({0}): restarting the export at the next segment boundary..." -f $chk.Summary)
+                        Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $chk.Values -State 'pending' -Workflow $avsLiveWorkflow
+                    }
+                }
+            }
+            if ($flatPendingMbps -gt 0 -or $flatPendingAvs) {
                 $rows = @(Get-Content -LiteralPath $flatSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })
                 if ($rows.Count -gt $flatPendingRows) {
                     # A segment just finished: resume exactly at its end, in the other wrap slot.
@@ -1671,7 +1721,18 @@ try {
                         $ssSec += $endSec
                         $fmtSec = $ssSec.ToString('0.######', [Globalization.CultureInfo]::InvariantCulture)
                         $nextIdx = ($lastIdx + 1) % 2
-                        $segmentMbps = $flatPendingMbps
+                        $restartWhy = [System.Collections.Generic.List[string]]::new()
+                        if ($flatPendingMbps -gt 0) {
+                            $segmentMbps = $flatPendingMbps
+                            $restartWhy.Add('bitrate')
+                        }
+                        if ($flatPendingAvs) {
+                            # ffmpeg is stopped: AviSynth reads the rewritten script when the restart opens it.
+                            $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
+                            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $nextIdx -Workflow $avsLiveWorkflow
+                            $restartWhy.Add('StreamTo3D ' + $avsLive.Summary)
+                        }
+                        Remove-Item -LiteralPath $flatSegList -Force -ErrorAction SilentlyContinue
                         $flatSegList = Join-Path $env:TEMP ('loopsegments-flat-seglist-{0}.csv' -f [guid]::NewGuid().ToString('N').Substring(0, 10))
                         $newArgs = [System.Collections.Generic.List[string]]::new()
                         for ($ai = 0; $ai -lt $argList.Count; $ai++) {
@@ -1700,12 +1761,14 @@ try {
                             Set-FfmpegCpuPlacement -Process $ffProc -Label 'segment export (restart)'
                         }
                         $flatRestarts++
-                        Write-Host ("[bitrate] Export restarted at {0:0.###} s (slot {1:D2}) with {2}M CBR (restart {3}); stderr log: {4}" -f $ssSec, $nextIdx, $segmentMbps, $flatRestarts, $ffmpegStdErrLogPath)
+                        Write-Host ("[restart] Export restarted at {0:0.###} s (slot {1:D2}) with {2}M CBR (restart {3}: {4}); stderr log: {5}" -f $ssSec, $nextIdx, $segmentMbps, $flatRestarts, ($restartWhy -join '; '), $ffmpegStdErrLogPath)
                     } else {
-                        Write-Warning "[bitrate] Could not read the finished segment from $($flatSegList) - export stopped, not restarted."
+                        Write-Warning "[restart] Could not read the finished segment from $($flatSegList) - export stopped, not restarted."
                         $flatAdaptive = $false
+                        $flatAvsLive = $false
                     }
                     $flatPendingMbps = 0
+                    $flatPendingAvs = $false
                     continue
                 }
             }

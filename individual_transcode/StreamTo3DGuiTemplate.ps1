@@ -11,10 +11,15 @@
   Per clip, Export-StreamTo3DGuiAvs fills the placeholders: source path, and the clip's ffprobe
   rate (so the GUI's fps=/convertfps=true resample is a no-op, not a DirectShow FRC blend), and
   rewrites Prefetch(...) to this PC's logical CPU count ($env:STREAMTO3D_PREFETCH overrides).
+  IPD frame stretch / detect scenes / stabilize eye views saved from the Quest XR page override the
+  template's values in each clip AVS (StreamTo3DLiveSettings.ps1; Run-TranscodeFfmpeg re-applies them
+  at the next minute segment). The template file itself never changes.
 
   To use new GUI settings, save a GUI output and run once:
     . .\StreamTo3DGuiTemplate.ps1
     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
+  It reports whether the new template supports the XR page settings, and warns when saved XR overrides
+  would still replace the new GUI values.
 #>
 
 $script:StreamTo3DGuiTemplateLeaf = 'StreamTo3D.gui.template.avs'
@@ -23,6 +28,7 @@ $script:StreamTo3DFpsNumPlaceholder = '__STREAMTO3D_FPS_NUM__'
 $script:StreamTo3DFpsDenPlaceholder = '__STREAMTO3D_FPS_DEN__'
 $script:StreamTo3DCfrTag = 'Last = AssumeFPS(Last, Max(5, Min(120, Round(FrameRate(Last)))), 1) '
 $script:StreamTo3DGuiSkipReason = ''  # set by Export-StreamTo3DGuiAvs, read by Get-StreamTo3DGuiSkipReason
+. (Join-Path $PSScriptRoot 'StreamTo3DLiveSettings.ps1')
 
 function Get-StreamTo3DPrefetchThreads {
     <# AviSynth Prefetch thread count: $env:STREAMTO3D_PREFETCH (1-256) if set, else this PC's logical CPU count. #>
@@ -92,6 +98,19 @@ function ConvertTo-StreamTo3DGuiTemplate {
     [IO.File]::WriteAllText([System.IO.Path]::GetFullPath($TemplateOutPath), $out, [Text.UTF8Encoding]::new($false))
     Write-Host ("Wrote StreamTo3D GUI template ({0}x source, fps {1}/{2} -> placeholders): {3}" -f `
         $srcCount, $fpsMatch.Groups[1].Value, $fpsMatch.Groups[2].Value, $TemplateOutPath)
+
+    # XR page settings find their variables through this GUI output's diagnostic labels (6.0.8+).
+    $guiVals = Get-StreamTo3DAvsKnobValues -Text $out
+    if ($null -eq $guiVals) {
+        Write-Warning 'This GUI output has no "Frame stretch: ..." diagnostic labels: the XR page 3D conversion settings will not apply (save from StreamTo3D 6.0.8+).'
+        return
+    }
+    Write-Host ("XR page 3D conversion settings available; GUI values: {0}" -f (Format-StreamTo3DLiveValues -Values $guiVals))
+    $ov = Read-StreamTo3DLiveSettings
+    if ($ov.Count -gt 0) {
+        Write-Warning ("XR page overrides still apply on top of these GUI values ({0}): {1}. Press Reset to template in the XR page's 3D conversion panel, or delete that file, to use the GUI values." -f `
+            (($ov.Keys | ForEach-Object { '{0}={1}' -f $_, $ov[$_] }) -join ', '), (Get-StreamTo3DLiveSettingsPath))
+    }
 }
 
 function Export-StreamTo3DGuiAvs {
@@ -147,6 +166,16 @@ function Export-StreamTo3DGuiAvs {
     if ($prefetchRegex.IsMatch($out)) {
         $out = $prefetchRegex.Replace($out, "Prefetch($prefetchThreads)")
         $prefetchNote = [string]$prefetchThreads
+    }
+
+    # XR page overrides (StreamTo3DLiveSettings.ps1) on top of this template's own values;
+    # Run-TranscodeFfmpeg re-applies them before each ffmpeg start.
+    if (Get-Command Set-StreamTo3DAvsLiveSettingsText -ErrorAction SilentlyContinue) {
+        $live = Set-StreamTo3DAvsLiveSettingsText -Text $out -Desired (Read-StreamTo3DLiveSettings)
+        if ($live.Changed) {
+            $out = $live.Text
+            Write-Host ("StreamTo3D XR page settings: {0}" -f (Format-StreamTo3DLiveValues -Values $live.Values))
+        }
     }
 
     $avsOutFull = [System.IO.Path]::GetFullPath($AvsOutFullPath)
