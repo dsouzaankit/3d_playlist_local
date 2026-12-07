@@ -568,6 +568,28 @@ Run sequence:
 # A StreamTo3D GUI output .avs with placeholders; used by hybrid flat, the context-menu Full-SBS wrap
 # and fisheye pass-2 (StreamTo3DGuiTemplate.ps1). Needs a licensed StreamTo3D install (plugins load from
 # C:\Program Files\StreamTo3D\tools).
+#   StreamTo3D GUI Tools paths (6.2.3; the GUI is only needed to save a new GUI output .avs):
+#     AviSynth+                 C:\Program Files (x86)\AviSynth+   (override; see below)
+#     MVTools (library path 1)  C:\Program Files\StreamTo3D\tools\MvTools\x64   (mvtools2, DePan, DePanEstimate)
+#     MaskTools (library path 2) C:\Program Files\StreamTo3D\tools\MaskTools\x64
+#     FFmpeg                    C:\Program Files\StreamTo3D\tools\FFmpeg\ffmpeg-9.0.2-essentials_build\bin
+#     MPC-HC                    C:\Program Files\StreamTo3D\tools\K-Lite_Codec_Pack\MPC-HC64\mpc-hc64.exe
+#     PotPlayer                 C:\Program Files\DAUM\PotPlayer\PotPlayerMini64.exe
+#     VLC                       C:\Program Files\VideoLAN\VLC\vlc.exe
+#     Custom media player       C:\Program Files\mpc-3d\mpc-3d64.exe
+#     PC screen capture         C:\Program Files\StreamTo3D\tools\ScreenCaptureRecorder
+#     Effective MVTools (6.2)   C:\Program Files\StreamTo3D\components\Stereo Input\StreamTo3DDeterministicMVTools2.dll
+#     Advanced Audio Routing / ordered file input: C:\Program Files\StreamTo3D (components\)
+#   AviSynth+ has no path box in Tools. The installer records C:\Program Files\StreamTo3D\tools\AviSynth+
+#     (docs + uninstaller only), but its plugins go to C:\Program Files (x86)\AviSynth+\plugins64+; the GUI
+#     checks <path>\plugins64+\DirectShowSource.dll, so after an update/reinstall it can say "AviSynth+: not found".
+#     Fix (StreamTo3D closed): in HKCU\Software\IWAHDK\StreamTo3D set the REG_BINARY (UTF-8 + NUL) values
+#     toolInstallation.<hash>.avisynth.mode_h3956435959 = override and
+#     toolInstallation.<hash>.avisynth.path_h3955476889 = C:\Program Files (x86)\AviSynth+
+#     (MVTools / MaskTools: same .libraryPath1 / .libraryPath2 .mode / .path pairs; <hash> may change per install).
+#     Check: last "Supporting tools check complete" in %USERPROFILE%\AppData\LocalLow\IWAHDK\StreamTo3D\streamto3d.log
+#     lists AviSynth+ under Ready. Batch runs don't use this setting: ffmpeg loads C:\Windows\System32\AviSynth.dll,
+#     which autoloads DirectShowSource from the (x86)\AviSynth+\plugins64+ folder.
 #   Placeholders filled per clip:
 #     __STREAMTO3D_SOURCE__    every DirectShowSource("...") path -> clip (fisheye: mezzanine) path
 #     __STREAMTO3D_FPS_NUM__   GUI fps numerator variable (first AssumeFPS arg) -> ffprobe rate num
