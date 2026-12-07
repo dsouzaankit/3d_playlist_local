@@ -175,8 +175,24 @@ $script:PlaylistTilesHtml = @'
     </section>
 '@
 
+# The PC's UTC offset + short zone name for times shown on the Quest (its own zone may be UTC). Filled into
+# the script below when the host loads this file (once per workflow), as __PLAYLIST_PC_TZ__.
+function Get-PlaylistTilesPcTimezone {
+    $tz = [TimeZoneInfo]::Local
+    $now = [DateTime]::Now
+    $name = if ($tz.IsDaylightSavingTime($now)) { $tz.DaylightName } else { $tz.StandardName }
+    if ($name -match '\s') { $name = (($name -split '\s+' | Where-Object { $_ -match '^[A-Za-z]' } | ForEach-Object { $_.Substring(0, 1) }) -join '').ToUpperInvariant() }
+    return ([ordered]@{ offsetMin = [int]$tz.GetUtcOffset($now).TotalMinutes; name = $name } | ConvertTo-Json -Compress)
+}
+
 $script:PlaylistTilesScript = @'
   const { $, onQuest } = QC;
+  // Clock times in the PC's local zone, not the headset's.
+  const pcTz = __PLAYLIST_PC_TZ__;
+  function pcClock(ms) {
+    const s = new Date((ms || Date.now()) + pcTz.offsetMin * 60000).toLocaleTimeString([], { timeZone: 'UTC' });
+    return pcTz.name ? s + ' ' + pcTz.name : s;
+  }
 
   // End session progress; returns true while it runs.
   function renderStop(j) {
@@ -239,7 +255,7 @@ $script:PlaylistTilesScript = @'
     b.disabled = true; m.textContent = 'Starting End session...'; m.className = 'msg warn';
     const r = await QC.post('playlist/enter');
     if (r.ok) {
-      m.textContent = 'End session started at ' + new Date().toLocaleTimeString() + '. This tab closes now.'; m.className = 'msg ok';
+      m.textContent = 'End session started at ' + pcClock() + '. This tab closes now.'; m.className = 'msg ok';
       closeOwnTab();
     } else { m.textContent = 'Not started: ' + (r.json.error || ('HTTP ' + r.status)) + '.'; m.className = 'msg bad'; b.disabled = false; }
     QC.schedule(800);
@@ -249,7 +265,7 @@ $script:PlaylistTilesScript = @'
     const b = $('plSpace'), m = $('plMsg');
     b.disabled = true; m.textContent = 'Pressing Space...'; m.className = 'msg warn';
     const r = await QC.post('playlist/space');
-    const t = new Date().toLocaleTimeString();
+    const t = pcClock();
     if (r.ok && r.json.ok) {
       const who = (r.json.consoles || []).filter(c => c.ok).map(c => c.script + ' (pid ' + c.pid + ')').join(', ');
       m.textContent = 'Space sent at ' + t + ' to ' + who + '.'; m.className = 'msg ok';
@@ -259,6 +275,7 @@ $script:PlaylistTilesScript = @'
     QC.schedule(1200);
   });
 '@
+$script:PlaylistTilesScript = $script:PlaylistTilesScript.Replace('__PLAYLIST_PC_TZ__', (Get-PlaylistTilesPcTimezone))
 
 @{
     Label   = '3d_playlist_local'

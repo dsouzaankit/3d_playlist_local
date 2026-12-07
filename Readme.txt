@@ -411,6 +411,9 @@ Run sequence:
 #     Fullscreen fine.
 #     Chroma keys the fisheye background (below). xr_debug.json keeps the page's debug ring (see the iOS repo's
 #     .cursor/skills/xr-debug).
+#     Times shown are the PC's local time, never UTC: the shared engine stamps debug lines in UTC, so the server
+#     rewrites the stamp on arrival (2026-12-07T14:45:36.123Z -> 2026-12-07T20:15:36.123+05:30) in xr_debug.json
+#     and playlist-xr-server.log.
 #     "3D conversion" (start screen) / "3D" (playback bar): StreamTo3D IPD frame stretch, detect scenes, stabilize
 #     eye views via xr_avs_settings.json; applied from the next minute segment (see "StreamTo3D GUI template").
 #     Each slider has -/+ buttons (one step per tap: 1%, threshold 1%, stabilize 0.5%); taps within 0.5 s save

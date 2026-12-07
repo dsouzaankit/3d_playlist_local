@@ -5,7 +5,7 @@ Everything the 3d_playlist_local workflows do with the Quest headset lives in th
 | File | What |
 |------|------|
 | [`Start-PlaylistLocalQuestSession.ps1`](Start-PlaylistLocalQuestSession.ps1) | Workflow start (below) |
-| [`PlaylistControlTiles.ps1`](PlaylistControlTiles.ps1) | This repo's tiles on the control page: **Session Control** (Space, End session, playback badge, segment bitrate) |
+| [`PlaylistControlTiles.ps1`](PlaylistControlTiles.ps1) | This repo's tiles on the control page: **Session Control** (Space, End session, playback badge, segment bitrate). "Space sent at" / "End session started at" are the PC's local time with a zone label (e.g. 8:15:36 PM IST), not the headset's zone |
 | [`Invoke-PlaylistLocalQuestShutdown.ps1`](Invoke-PlaylistLocalQuestShutdown.ps1) | **End session: stop all** |
 | [`Send-PlaylistLocalSpaceKey.ps1`](Send-PlaylistLocalSpaceKey.ps1) | Space / Enter into the workflow's PowerShell window |
 | [`Start-PlaylistLocalQuestXr.ps1`](Start-PlaylistLocalQuestXr.ps1), [`Close-PlaylistLocalQuestXrTabs.ps1`](Close-PlaylistLocalQuestXrTabs.ps1) | The XR player page (`..\xr`) |

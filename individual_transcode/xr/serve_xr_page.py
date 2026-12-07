@@ -91,6 +91,20 @@ WATCH_SEC = 600
 GROWING_SEC = 2.5           # written within this long = still being muxed (xr-app.js GROWING_MS)
 # Page debug lines also written to LOG_PATH: xr-app.js stall / nudge / skip / media error records.
 PERSIST_RE = re.compile(r"^\S+ (playback-|stall-advance|media-error)")
+# The shared engine's xrLog stamps page lines in UTC (toISOString). Shown here in this PC's local time:
+# 2026-12-07T14:45:36.123Z -> 2026-12-07T20:15:36.123+05:30 (still one word, so PERSIST_RE matches).
+UTC_STAMP_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)(?=\s|$)")
+
+
+def local_stamp(line: str) -> str:
+    m = UTC_STAMP_RE.match(line)
+    if not m:
+        return line
+    t = _parse_utc(m.group(1))
+    if t is None:
+        return line
+    local = _dt.datetime.fromtimestamp(t).astimezone().isoformat(timespec="milliseconds")
+    return local + line[m.end():]
 # StreamTo3D settings from the page (..\StreamTo3DLiveSettings.ps1 applies them to the clip AVS at the next
 # minute segment). Overrides only: a key absent = the GUI template's value.
 GUI_TEMPLATE_PATH = os.path.join(os.path.dirname(HERE), "StreamTo3D.gui.template.avs")
@@ -441,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.debug_lines = []
                     self.server.debug_snapshot = {}
                 else:
-                    lines = [str(x) for x in (data.get("lines") or [])][:200]
+                    lines = [local_stamp(str(x)) for x in (data.get("lines") or [])][:200]
                     self.server.debug_lines = (self.server.debug_lines + lines)[-400:]
             # Playback stalls / nudges / skips outlive the server (debug_lines are memory only).
             for line in lines:
