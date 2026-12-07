@@ -636,7 +636,9 @@ Run sequence:
 #     ConvertTo-StreamTo3DGuiTemplate).
 #   Added line before Prefetch: AssumeFPS(Last, Round(FrameRate(Last)), 1) — integer CFR for av1_qsv.
 #   Everything else (depth, output layout, 16:9 crop, threads) is the GUI's own settings; frame stretch,
-#     scene detection and stabilization too, unless changed from the XR page (below);
+#     scene detection and stabilization too, unless changed from the XR page (below). Current template defaults:
+#     IPD frame stretch 4% (lowered by hand from the GUI's 8%; a rebuild takes the GUI's value, so set 4% there
+#     first), detect scenes on at 10%, stabilize on at Full;
 #     e.g. the 16:9 crop turns 640x480 into 1280x360 SBS.
 #   XR page overrides (individual_transcode\StreamTo3DLiveSettings.ps1): the Quest XR page's "3D conversion"
 #     panel (also "3D" in the playback bar) sets IPD frame stretch (0-30%), Detect scenes (+ threshold 1-100%)
