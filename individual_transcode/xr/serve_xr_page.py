@@ -18,7 +18,8 @@ Routes
   /xr-assets/<js>        aframe.min.js, xr-components.js, xr-app.js
   /xr-assets/lsclean     tiny 404 page without login (Quest helper tab for chrome://flags / history)
   /xr_lists.json         {files: [{name: "hybrid/3d_op_00_LR_180.mkv", bytes, modified, modifiedMs, ageMs}],
-                         runStartMs, staleCount}: a slot older than its folder's running workflow (registered
+                         runStartMs, staleCount, avs3d}: avs3d = StreamTo3D values the export uses and
+                         firstSegment {name, modifiedMs}, the first segment made with them (the page tags it). A slot older than its folder's running workflow (registered
                          in SESSION_PATH, name = folder) is a leftover of an earlier run: "stale": true (the page
                          loops those only until this run has a finished slot). deadlineMs: {folder: epoch ms}
                          of that workflow's -BatchTimeoutSec deadline (session deadlineUtc; the page counts down).
@@ -306,6 +307,20 @@ def avs_settings_state() -> dict:
             "effective": effective, "ranges": {k: list(v) for k, v in AVS_RANGES.items()}, "status": status}
 
 
+def avs_status_brief() -> dict | None:
+    """For xr_lists.json: the StreamTo3D values the export uses and the first segment made with them
+    (firstSegment {name, modifiedMs}: the page marks that playlist entry). None without a status file."""
+    st = read_json(AVS_STATUS_PATH)
+    if not st.get("workflow"):
+        return None
+    try:
+        running = pid_alive(int(st.get("pid", 0)))
+    except (TypeError, ValueError):
+        running = False
+    keep = ("state", "workflow", "values", "fromSec", "slot", "change", "updatedUtc", "firstSegment")
+    return dict({k: st.get(k) for k in keep}, running=running)
+
+
 def write_avs_settings(overrides: dict) -> None:
     os.makedirs(os.path.dirname(AVS_SETTINGS_PATH), exist_ok=True)
     tmp = AVS_SETTINGS_PATH + ".tmp"
@@ -551,7 +566,8 @@ class Handler(BaseHTTPRequestHandler):
                 })
         return {"root": self.server.opts.root, "now": int(now * 1000), "files": files,
                 "runStartMs": {f: int(t * 1000) for f, t in starts.items()}, "staleCount": stale,
-                "deadlineMs": {f: int(t * 1000) for f, t in deadlines.items()}}
+                "deadlineMs": {f: int(t * 1000) for f, t in deadlines.items()},
+                "avs3d": avs_status_brief()}
 
     def _page(self, query: dict, head_only: bool):
         opts = self.server.opts

@@ -1590,9 +1590,15 @@ try {
         if ($avsLive.IsGui) {
             $avsLiveOn = $true
             Write-Host ("StreamTo3D settings{0}: {1}" -f $(if ($avsLive.Changed) { ' (XR page, rewritten into AVS)' } else { '' }), $avsLive.Summary)
-            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $DlnaSegmentStartNumber -Workflow $avsLiveWorkflow
+            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $DlnaSegmentStartNumber -Workflow $avsLiveWorkflow -KeepIfSame -Change:([bool]$avsLive.Changed)
+            # New values start with this ffmpeg: a fisheye round writes one segment ($slotLeaf); record it when done.
+            if ($avsLive.Changed -and $fisheyePass2ChaseRound -and $slotLeaf) {
+                $avsFirstSegFile = Join-Path $root $slotLeaf
+            }
         }
     }
+    if (-not (Get-Variable -Name avsFirstSegFile -Scope 0 -ErrorAction SilentlyContinue)) { $avsFirstSegFile = '' }
+    $avsFirstSegList = ''
     if (-not (Get-Variable -Name flatAvsLive -Scope 0 -ErrorAction SilentlyContinue)) { $flatAvsLive = $false }
     $flatAvsLive = $flatAvsLive -and $avsLiveOn
     $parentLost = $false
@@ -1731,11 +1737,13 @@ try {
                         if ($flatPendingAvs) {
                             # ffmpeg is stopped: AviSynth reads the rewritten script when the restart opens it.
                             $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
-                            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $nextIdx -Workflow $avsLiveWorkflow
+                            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $nextIdx -Workflow $avsLiveWorkflow -Change
                             $restartWhy.Add('StreamTo3D ' + $avsLive.Summary)
                         }
                         Remove-Item -LiteralPath $flatSegList -Force -ErrorAction SilentlyContinue
                         $flatSegList = Join-Path $env:TEMP ('loopsegments-flat-seglist-{0}.csv' -f [guid]::NewGuid().ToString('N').Substring(0, 10))
+                        # The restarted export's first finished segment is the first one with the new values.
+                        if ($flatPendingAvs) { $avsFirstSegList = $flatSegList }
                         $newArgs = [System.Collections.Generic.List[string]]::new()
                         for ($ai = 0; $ai -lt $argList.Count; $ai++) {
                             $a = [string]$argList[$ai]
@@ -1775,6 +1783,13 @@ try {
                 }
             }
         }
+        if ($avsFirstSegList) {
+            $firstRow = @(Get-Content -LiteralPath $avsFirstSegList -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) | Select-Object -First 1
+            if ($firstRow) {
+                Set-StreamTo3DLiveFirstSegment -SegmentPath (Join-Path $root ([System.IO.Path]::GetFileName((@($firstRow -split ',')[0]).Trim('"'))))
+                $avsFirstSegList = ''
+            }
+        }
         Start-Sleep -Milliseconds 500
     }
     if ($flatSegList) { Remove-Item -LiteralPath $flatSegList -Force -ErrorAction SilentlyContinue }
@@ -1802,6 +1817,9 @@ try {
         }
     }
     Write-Host "FFmpeg exit code: $exitCode"
+    if ($avsFirstSegFile -and $exitCode -eq 0 -and (Get-Command Set-StreamTo3DLiveFirstSegment -ErrorAction SilentlyContinue)) {
+        Set-StreamTo3DLiveFirstSegment -SegmentPath $avsFirstSegFile
+    }
     # A fisheye chase round is one chunk of the clip: the other slot holds the chunk before it, so
     # copying over it would drop that chunk (the chase loop copies only when the whole clip was one round).
     if ($exitCode -eq 0 -and -not $fisheyePass2ChaseRound -and (Get-Command Copy-DlnaWrapSlotIfShortClip -ErrorAction SilentlyContinue)) {

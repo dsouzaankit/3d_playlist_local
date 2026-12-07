@@ -50,6 +50,16 @@
     .xr-file-item.selected { background: #14532d; }
     .xr-file-item .xr-file-name { display: block; word-break: break-all; }
     .xr-file-item .xr-file-meta { display: block; color: #9ca3af; font-size: 0.78rem; margin-top: 0.15rem; }
+    .xr-file-item.xr-file-new3d { box-shadow: inset 3px 0 0 #a78bfa; }
+    .xr-file-item .xr-file-3d { display: block; color: #c4b5fd; font-size: 0.8rem; margin-top: 0.15rem; }
+    /* First segment with new StreamTo3D settings started playing (xr-app.js showAvs3dToast). */
+    #xr-3d-toast {
+      position: fixed; top: 2.6rem; left: 50%; transform: translateX(-50%); z-index: 10065;
+      padding: 0.45rem 0.9rem; border-radius: 999px; border: 1px solid #7c3aed;
+      background: rgba(46, 16, 101, 0.92); color: #ede9fe; font-size: 0.9rem; pointer-events: none;
+      white-space: nowrap;
+    }
+    #xr-3d-toast[hidden] { display: none; }
     .xr-file-empty { padding: 0.85rem 0.75rem; color: #9ca3af; font-size: 0.9rem; }
     #xr-reopen {
       display: none; position: fixed; right: 1rem; bottom: 1rem; z-index: 10000;
@@ -146,6 +156,7 @@
     #xr-avs-panel {
       position: fixed; top: 0.75rem; right: 0.75rem; z-index: 10070;
       width: min(30rem, calc(100vw - 1.5rem)); box-sizing: border-box;
+      max-height: calc(100vh - 1.5rem); overflow: auto;
       padding: 0.75rem 0.9rem; border-radius: 12px; border: 1px solid #334155;
       background: rgba(15, 23, 42, 0.96); color: #f8fafc; text-align: left;
       box-shadow: 0 8px 28px rgba(0,0,0,0.55); font-size: 0.9rem;
@@ -164,6 +175,7 @@
       padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid #444;
       background: #1e293b; color: #f8fafc; cursor: pointer; font: inherit;
     }
+    #xr-avs-panel .xr-avs-help { margin: -0.15rem 0 0.5rem; color: #94a3b8; font-size: 0.76rem; line-height: 1.35; }
     #xr-avs-status { margin: 0.55rem 0 0; color: #cbd5e1; font-size: 0.8rem; line-height: 1.4; }
     #xr-avs-status.warn { color: #fbbf24; }
     #xr-avs-status.bad { color: #fca5a5; }
@@ -263,6 +275,7 @@
       <button type="button" class="xr-avs-step" data-for="xr-avs-stretch" data-step="1" aria-label="Increase">+</button>
       <output id="xr-avs-stretch-val" for="xr-avs-stretch"></output>
     </div>
+    <p class="xr-avs-help">Widens both eye views by this much and crops them differently, so one eye shifts sideways against the other, like a wider IPD: more = stronger 3D separation (the scene sits further back), with a little more of the frame edges cropped. 0 = no shift.</p>
     <div class="xr-avs-row">
       <span><label><input type="checkbox" id="xr-avs-scene"> Detect scenes</label></span>
       <button type="button" class="xr-avs-step" data-for="xr-avs-scene-thr" data-step="-1" aria-label="Decrease">−</button>
@@ -270,6 +283,7 @@
       <button type="button" class="xr-avs-step" data-for="xr-avs-scene-thr" data-step="1" aria-label="Increase">+</button>
       <output id="xr-avs-scene-thr-val" for="xr-avs-scene-thr"></output>
     </div>
+    <p class="xr-avs-help">At a scene cut, both eyes briefly show the same frame (2D), so the delayed eye never shows the previous shot. The % is how much of the picture must change to count as a cut: lower = more sensitive (more cuts caught, more brief 2D moments).</p>
     <div class="xr-avs-row">
       <span><label><input type="checkbox" id="xr-avs-stab"> Stabilize eye views</label></span>
       <button type="button" class="xr-avs-step" data-for="xr-avs-stab-thr" data-step="-1" aria-label="Decrease">−</button>
@@ -277,9 +291,11 @@
       <button type="button" class="xr-avs-step" data-for="xr-avs-stab-thr" data-step="1" aria-label="Increase">+</button>
       <output id="xr-avs-stab-thr-val" for="xr-avs-stab-thr"></output>
     </div>
+    <p class="xr-avs-help">Lines the delayed eye up with the current one using whole-frame motion (pan / zoom), so camera moves do not make the eyes disagree. Full = every frame; a % keeps the unstabilized view on frames where more than that much of the picture changes.</p>
     <div class="xr-avs-row">
       <button type="button" id="xr-avs-reset">Reset to template</button>
     </div>
+    <p class="xr-avs-help">Saved on this PC for every run until Reset. Each change takes effect from the next minute segment the export writes; that segment is tagged "new 3D from here" in the file list.</p>
     <p id="xr-avs-status" role="status">Loading…</p>
   </div>
   <div id="overlay" class="play-overlay">

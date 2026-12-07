@@ -415,6 +415,11 @@ Run sequence:
 #     eye views via xr_avs_settings.json; applied from the next minute segment (see "StreamTo3D GUI template").
 #     Each slider has -/+ buttons (one step per tap: 1%, threshold 1%, stabilize 0.5%); taps within 0.5 s save
 #     once, so several taps cost one export restart. Only this project's page has the panel (not Loop Segments').
+#     A help line under each setting says what it does (frame stretch = one eye shifted sideways like a wider IPD;
+#     detect scenes = brief 2D at cuts, lower % = more sensitive; stabilize = delayed eye aligned by pan/zoom,
+#     Full = every frame). Where a change starts: the first segment made with new values is tagged
+#     "new 3D from here: ..." in the file list; a notice + label line show when it starts playing; the panel
+#     says "uses this from m:ss of the clip (slot NN), since hh:mm; first segment with it: <file> (finished ...)".
 #   Push to the headset: quest\Start-PlaylistLocalQuestXr.ps1 (session step 4) waits for the control page open and an
 #     awake headset, then opens http://<host>:<port>/xr?mode=<workflow> in-process with quest_tools'
 #     Open-QuestPage (no sign-in; XR tab in front of the control page), then isSecureContext is read and, when false,
@@ -631,7 +636,10 @@ Run sequence:
 #     every minute anyway. So the segment after the one being written uses the new values.
 #     The variables are found through the template's diagnostic labels ("Frame stretch: " ...), present in
 #     StreamTo3D 6.0.8+ GUI output; an older GUI output has none, so the panel says so and nothing changes.
-#     Status for the panel: %TEMP%\loopsegments-streamto3d-avs-status.json. Depth Guided sub-options: not exposed.
+#     Status for the panel: %TEMP%\loopsegments-streamto3d-avs-status.json (also in xr_lists.json as avs3d).
+#     It keeps "from" / "since" while the values stay the same (a fisheye round each minute no longer moves it);
+#     a change records firstSegment (file name + mtime) once that segment is finished: flat = the restarted
+#     export's first segment-list row, fisheye = the round's slot file. Depth Guided sub-options: not exposed.
 #     Persistence: only that settings file, on this PC, until Reset (also survives reboots and template rebuilds).
 #     The page stores nothing (no localStorage): it reads the PC's values each time the panel opens, so every
 #     headset / browser sees the same. The status file is overwritten by each export; until a new run's first

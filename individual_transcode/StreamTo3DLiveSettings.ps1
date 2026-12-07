@@ -217,30 +217,89 @@ function Sync-StreamTo3DAvsLiveSettings {
     }
 }
 
+function Read-StreamTo3DLiveStatus {
+    $p = Get-StreamTo3DLiveStatusPath
+    try { return ([IO.File]::ReadAllText($p) | ConvertFrom-Json -ErrorAction Stop) } catch { return $null }
+}
+
+function Save-StreamTo3DLiveStatusRecord {
+    param($Record)
+    $p = Get-StreamTo3DLiveStatusPath
+    try {
+        $tmp = "$p.$PID.tmp"
+        [IO.File]::WriteAllText($tmp, ($Record | ConvertTo-Json -Depth 4 -Compress), [Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath $tmp -Destination $p -Force
+    } catch { }
+}
+
+function Test-StreamTo3DLiveValuesEqual {
+    param($A, $B)
+    if ($null -eq $A -or $null -eq $B) { return $false }
+    foreach ($k in $script:StreamTo3DLiveKnobNames) {
+        $av = if ($A -is [System.Collections.IDictionary]) { $A[$k] } else { $A.$k }
+        $bv = if ($B -is [System.Collections.IDictionary]) { $B[$k] } else { $B.$k }
+        if ($null -eq $av -or $null -eq $bv -or [double]$av -ne [double]$bv) { return $false }
+    }
+    return $true
+}
+
 function Write-StreamTo3DLiveStatus {
-    <# Status for the XR page: what the running export uses, and whether a change waits for a boundary. #>
+    <#
+    .SYNOPSIS
+      Status for the XR page: what the running export uses, from where in the clip, and whether a change
+      waits for a boundary. -KeepIfSame (each ffmpeg start) keeps fromSec / updatedUtc / firstSegment when the
+      same clip already uses these values, so a fisheye round each minute does not move "from".
+    #>
     param(
         [string] $AvsPath = '',
         $Values = $null,
         [string] $State = 'applied',
         [double] $FromSec = -1,
         [int] $Slot = -1,
-        [string] $Workflow = ''
+        [string] $Workflow = '',
+        [switch] $KeepIfSame,
+        [switch] $Change   # values changed mid-clip (XR page): the page waits for / tags the first segment
     )
-    $rec = [ordered]@{
-        state      = $State
-        avs        = [IO.Path]::GetFileName($AvsPath)
-        workflow   = $Workflow
-        values     = $Values
-        fromSec    = [Math]::Round($FromSec, 3)
-        slot       = $Slot
-        updatedUtc = [DateTime]::UtcNow.ToString('o')
-        pid        = $PID
+    $leaf = [IO.Path]::GetFileName($AvsPath)
+    $prev = Read-StreamTo3DLiveStatus
+    if ($KeepIfSame -and $null -ne $prev -and $prev.state -eq 'applied' -and $prev.avs -eq $leaf -and
+        $prev.workflow -eq $Workflow -and (Test-StreamTo3DLiveValuesEqual -A $prev.values -B $Values)) {
+        $prev.pid = $PID
+        Save-StreamTo3DLiveStatusRecord -Record $prev
+        return
     }
-    $p = Get-StreamTo3DLiveStatusPath
-    try {
-        $tmp = "$p.$PID.tmp"
-        [IO.File]::WriteAllText($tmp, ($rec | ConvertTo-Json -Depth 4 -Compress), [Text.UTF8Encoding]::new($false))
-        Move-Item -LiteralPath $tmp -Destination $p -Force
-    } catch { }
+    Save-StreamTo3DLiveStatusRecord -Record ([ordered]@{
+        state        = $State
+        avs          = $leaf
+        workflow     = $Workflow
+        values       = $Values
+        fromSec      = [Math]::Round($FromSec, 3)
+        slot         = $Slot
+        change       = [bool]$Change
+        updatedUtc   = [DateTime]::UtcNow.ToString('o')
+        firstSegment = $null
+        pid          = $PID
+    })
+}
+
+function Set-StreamTo3DLiveFirstSegment {
+    <#
+    .SYNOPSIS
+      Record the first finished segment made with the current values (file name + mtime ms, as
+      serve_xr_page.py's xr_lists.json reports them), so the XR page can mark that playlist entry.
+    #>
+    param([Parameter(Mandatory = $true)] [string] $SegmentPath)
+    $prev = Read-StreamTo3DLiveStatus
+    if ($null -eq $prev -or $prev.state -ne 'applied') { return }
+    try { $fi = [IO.FileInfo]::new($SegmentPath) } catch { return }
+    if (-not $fi.Exists) { return }
+    $mtimeMs = [int64](($fi.LastWriteTimeUtc - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds)
+    $prev | Add-Member -NotePropertyName firstSegment -NotePropertyValue ([ordered]@{
+            name       = $fi.Name
+            modifiedMs = $mtimeMs
+            bytes      = $fi.Length
+        }) -Force
+    $prev.pid = $PID
+    Save-StreamTo3DLiveStatusRecord -Record $prev
+    Write-Host ("[streamto3d] First segment with these settings: {0} (finished {1:HH:mm:ss})" -f $fi.Name, $fi.LastWriteTime)
 }

@@ -344,6 +344,13 @@
       var sz = formatBytes(item.bytes);
       meta.textContent = [mode].concat(sz ? [sz] : [], [item.name]).join(" · ");
       btn.appendChild(nameEl);
+      if (isAvs3dFirst(item)) {
+        btn.className += " xr-file-new3d";
+        var tag = document.createElement("span");
+        tag.className = "xr-file-3d";
+        tag.textContent = avs3dTag();
+        btn.appendChild(tag);
+      }
       btn.appendChild(meta);
       btn.onclick = function () {
         loadIndex(idx, wantPlay && !video.paused);
@@ -520,7 +527,13 @@
     markPlayIntent(isReplay ? "replay" : "load");
     video.src = item.url;
     applyRate();
+    var first3d = isAvs3dFirst(item);
+    if (first3d) {
+      showAvs3dToast(avs3dTag());
+      try { xrLog("avs3d-first-segment", { name: item.name, values: avs3d.values }); } catch (e3d) {}
+    }
     setLabel(clipLabel(item, proj)
+      + (first3d ? " · " + avs3dTag() : "")
       + (isReplay ? " · replay while the next segment is written" : "")
       + (item.stale ? " · previous run (looping until this run's first segment)" : ""));
     renderFileList();
@@ -579,7 +592,51 @@
   function fetchLists() {
     return fetch("xr_lists.json", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (j) { noteDeadlines(j); return (j && j.files) || []; });
+      .then(function (j) { noteDeadlines(j); noteAvs3d(j); return (j && j.files) || []; });
+  }
+  // StreamTo3D settings from the 3D conversion panel: xr_lists.json avs3d.firstSegment names the first
+  // segment the export made with the current values (file name + mtime ms, like the playlist entry).
+  // That entry gets a "new 3D" tag in the list, and a notice when it starts playing.
+  var avs3d = null;
+  var avs3dKey = "";
+  var avs3dToastEl = null;
+  var avs3dToastTimer = 0;
+  function noteAvs3d(j) {
+    var next = (j && j.avs3d && typeof j.avs3d === "object") ? j.avs3d : null;
+    var key = next ? JSON.stringify([next.workflow, next.values, next.firstSegment]) : "";
+    avs3d = next;
+    if (key !== avs3dKey) {
+      avs3dKey = key;
+      renderFileList();
+    }
+  }
+  function avs3dSummary(v) {
+    if (!v) return "";
+    var stab = Number(v.stabilize) ? (Number(v.stabilizeThreshold) ? (Number(v.stabilizeThreshold) / 2) + "%" : "full") : "off";
+    return "stretch " + Number(v.frameStretch) + "%, scenes "
+      + (Number(v.sceneDetect) ? Number(v.sceneThreshold) + "%" : "off") + ", stabilize " + stab;
+  }
+  // True for the playlist entry that is the first segment made with the current StreamTo3D values.
+  function isAvs3dFirst(item) {
+    var fs = avs3d && avs3d.firstSegment;
+    if (!item || !fs || !fs.name || !avs3d.workflow) return false;
+    return item.name === avs3d.workflow + "/" + fs.name
+      && Math.abs((Number(item.modifiedMs) || 0) - (Number(fs.modifiedMs) || 0)) < 2000;
+  }
+  function avs3dTag() {
+    return "new 3D from here: " + avs3dSummary(avs3d && avs3d.values);
+  }
+  function showAvs3dToast(text) {
+    if (!avs3dToastEl) {
+      avs3dToastEl = document.createElement("div");
+      avs3dToastEl.id = "xr-3d-toast";
+      avs3dToastEl.setAttribute("role", "status");
+      document.body.appendChild(avs3dToastEl);
+    }
+    avs3dToastEl.textContent = text;
+    avs3dToastEl.hidden = false;
+    clearTimeout(avs3dToastTimer);
+    avs3dToastTimer = setTimeout(function () { avs3dToastEl.hidden = true; }, 8000);
   }
   // Workflow timeout countdown: the running workflow's -BatchTimeoutSec deadline per folder (xr_lists.json
   // deadlineMs, from the session registration). Counted against the PC clock (server "now"), so a headset
@@ -1288,8 +1345,12 @@
       lines.push("Saved. " + (st.workflow || "Export") + " restarts at the next minute segment with the new settings…");
       cls = "warn";
     } else if (same(st.values, v)) {
+      var fs = st.firstSegment;
       lines.push((st.workflow || "Export") + " uses this from " + mmss(st.fromSec) + " of the clip"
-        + (st.slot >= 0 ? " (slot " + String(st.slot).padStart(2, "0") + ")" : "") + ", since " + clock(st.updatedUtc) + ".");
+        + (st.slot >= 0 ? " (slot " + String(st.slot).padStart(2, "0") + ")" : "") + ", since " + clock(st.updatedUtc) + "."
+        + (fs && fs.name
+          ? " First segment with it: " + fs.name + " (finished " + new Date(Number(fs.modifiedMs)).toLocaleTimeString() + "; tagged in the list)."
+          : (st.change ? " Its first segment is still being written." : "")));
     } else {
       lines.push("Saved. The export picks it up within a few seconds and switches at the next minute segment.");
       cls = "warn";
