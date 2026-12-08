@@ -14,7 +14,7 @@
   script's own diagnostic text ("Frame stretch: " + String(x) ...), in the template and in each clip's AVS.
 
   Run-TranscodeFfmpeg.ps1 rewrites the clip's AVS before each ffmpeg start. A flat export also watches
-  the settings file and restarts at the next minute-segment boundary (same path as a bitrate change);
+  the settings file and restarts at the next minute-segment boundary (-ss at the finished segment's end);
   a fisheye pass-2 chase round starts a new ffmpeg every minute anyway.
   Applied values go to %TEMP%\loopsegments-streamto3d-avs-status.json for the XR page.
 #>

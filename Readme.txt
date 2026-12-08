@@ -542,15 +542,24 @@ Run sequence:
 #   Minute-segment encode bitrate (flat + fisheye pass-2): -SegmentVideoBitrateMbps, else
 #     LOOP_SEGMENTS_SEGMENT_VIDEO_BITRATE_MBPS, else the PC -> Quest LAN test the Quest control page runs on
 #     the headset at workflow start (%TEMP%\loopsegments-quest-lan-throughput.json: 80% of measured, 5-80 Mbps,
-#     under 12 h old; read by every encode: each ~1 min fisheye chase round; a running flat clip checks it every 5 s and
-#     restarts its ffmpeg at the next segment boundary when it moves >= 15% (same timestamp, next wrap slot, new -b:v) -
-#     so a test made after the start applies within ~1-2 min in both; the hybrid batch only pins a value you chose, otherwise it passes
+#     under 12 h old; read by every encode: each ~1 min fisheye chase round, and each flat clip once at its start - a
+#     running flat clip keeps its bitrate, a new result applies from the next clip (no mid-clip restart: see "Flat export
+#     cut short" below); the hybrid batch only pins a value you chose, otherwise it passes
 #     its sidecar result as -SegmentVideoBitrateFallbackMbps below the Quest result), else lan_recommended_segment_bitrate.json /
 #     scripts\lan_throughput.json from Measure-LoopSegmentsLanThroughput.ps1 (after rclone L: mount;
 #     default recommend = 80% of measured LAN Mbps). -SkipLanBitrateCap ignores sidecars (falls back to ~30M).
 #     Hard cap 80M on every source (explicit/env/LAN/sidecar): av1_qsv CBR at ~100M pads frames to the budget
 #     but codes them at a far worse QP -> blocky / "hazy" output (33 dB vs 42 dB at <=95M, 2560x720@24).
 #     Haze that comes and goes with the LAN test result is this, not rclone L: VFS caching (AVS decode is bit-exact).
+#   Flat export cut short: StreamTo3D's ordered source often fails when AviSynth opens a clip mid-way (-ss > 0):
+#     "ordered-source cache is faulted ... decoder reseed at frame 0 failed", 0 frames, ffmpeg still exits 0 with
+#     "Output file is empty". From 0 it always opens. Seen Dec 2026 on two clips (24/1 and variable-rate H.264),
+#     source on pCloud or local alike; how often varies (most seek points one hour, few the next); a frame or a
+#     few seconds later fails just as often, so retrying does not help. Bitrate changes used to restart a running
+#     flat clip that way (two clips cut at 1:03 and 3:06 and counted as completed); now only an XR page StreamTo3D
+#     settings change restarts mid-clip. A flat export that exits 0 more than 5 s before the clip's end (the
+#     Duration ffmpeg printed) fails instead: "Export ended early at m:ss of m:ss (<stderr reason>)", exit 1, so
+#     the batch logs the clip as failed rather than "Clip completed", and moves on.
 #   Per clip: if already-3D (Test-Skip3dFormattedMediaName) OR resolution above asisAboveReferencePx
 #     (2K-4K only when the picture is 3D, see sbsContentCheckMaxReferencePx below)
 #     -> Run-SegmentCopyAsIs (-c copy -re) into ...\hybrid\ with asisSegmentSuffix (default LR_180).
@@ -648,8 +657,9 @@ Run sequence:
 #     %LOCALAPPDATA%\3d_playlist_local\streamto3d-avs-settings.json (overrides only; Reset = template values;
 #     kept across runs). Run-TranscodeFfmpeg.ps1 writes them into the clip's AVS before each ffmpeg start;
 #     a flat export checks the file every 2 s and restarts at the next minute-segment boundary (-ss at the
-#     finished segment's end, next wrap slot, same path as a bitrate change); fisheye pass-2 rounds restart
-#     every minute anyway. So the segment after the one being written uses the new values.
+#     finished segment's end, next wrap slot); fisheye pass-2 rounds restart every minute anyway. So the segment
+#     after the one being written uses the new values. A restart can fail to open the clip mid-way (see "Flat
+#     export cut short"): the clip then ends there and the batch logs it as failed.
 #     The variables are found through the template's diagnostic labels ("Frame stretch: " ...), present in
 #     StreamTo3D 6.0.8+ GUI output; an older GUI output has none, so the panel says so and nothing changes.
 #     Status for the panel: %TEMP%\loopsegments-streamto3d-avs-status.json (also in xr_lists.json as avs3d).

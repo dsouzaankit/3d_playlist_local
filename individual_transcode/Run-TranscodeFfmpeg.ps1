@@ -1084,6 +1084,20 @@ function Get-FfmpegStderrMaxOutputTimeSec {
     return $maxSec
 }
 
+# Input length ffmpeg printed ("Duration: hh:mm:ss.xx"; an .avs input reports the whole clip even with -ss); 0 if none.
+function Get-FfmpegStderrInputDurationSec {
+    param([string] $StdErrPath)
+    if ([string]::IsNullOrWhiteSpace($StdErrPath) -or -not (Test-Path -LiteralPath $StdErrPath -PathType Leaf)) { return 0.0 }
+    try {
+        $m = Select-String -LiteralPath $StdErrPath -Pattern 'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)' -List -ErrorAction Stop
+        if ($m) {
+            $g = $m.Matches[0].Groups
+            return ([int]$g[1].Value * 3600) + ([int]$g[2].Value * 60) + [double]::Parse($g[3].Value, [Globalization.CultureInfo]::InvariantCulture)
+        }
+    } catch { }
+    return 0.0
+}
+
 function Write-FisheyeChaseResumeState {
     param(
         [string] $StateFilePath,
@@ -1516,30 +1530,24 @@ try {
         $segmentMbps = 80
     }
     Write-Host "DLNA segment encode: ${segmentMbps}M CBR av1_qsv (flat / fisheye pass-2 path)"
-    # Flat clips are one long ffmpeg run (fisheye pass-2 restarts every ~1 min anyway). Unless the
-    # bitrate is pinned (-SegmentVideoBitrateMbps / LOOP_SEGMENTS_SEGMENT_VIDEO_BITRATE_MBPS), a new
-    # PC -> Quest result (>= 15% off) restarts it at the next segment boundary with the new bitrate:
-    # the segment list gives each finished segment's end time, the restart resumes there (-ss) with
-    # the next wrap slot (-segment_start_number), so playback continues without a gap.
-    $flatAdaptive = (-not $isFisheyeTempPass2) -and ($SegmentVideoBitrateMbps -le 0) -and
-        -not ([string]$env:LOOP_SEGMENTS_SEGMENT_VIDEO_BITRATE_MBPS -match '^\s*\d+\s*$' -and [int]$env:LOOP_SEGMENTS_SEGMENT_VIDEO_BITRATE_MBPS -gt 0)
+    # Flat clips are one long ffmpeg run (fisheye pass-2 restarts every ~1 min anyway). The bitrate is read
+    # once per clip: a new PC -> Quest result applies from the next clip. No mid-clip restart for it:
+    # StreamTo3D's ordered source often fails to open a clip mid-way (0 frames), which cut clips short.
     $flatSegList = ''
-    if ($flatAdaptive) {
-        $questHelperFlat = Join-Path $PSScriptRoot 'Get-QuestLanSegmentBitrate.ps1'
-        if (Test-Path -LiteralPath $questHelperFlat -PathType Leaf) { . $questHelperFlat } else { $flatAdaptive = $false }
+    if (-not $isFisheyeTempPass2 -and $SegmentVideoBitrateMbps -le 0 -and
+        -not ([string]$env:LOOP_SEGMENTS_SEGMENT_VIDEO_BITRATE_MBPS -match '^\s*\d+\s*$' -and [int]$env:LOOP_SEGMENTS_SEGMENT_VIDEO_BITRATE_MBPS -gt 0)) {
+        Write-Host 'DLNA segment bitrate: read from the PC -> Quest test at clip start; a new result applies from the next clip.'
     }
     # StreamTo3D settings from the XR page (StreamTo3DLiveSettings.ps1): a change restarts the export at the
-    # next segment boundary with the rewritten AVS, like a bitrate change.
+    # next segment boundary with the rewritten AVS: the segment list gives each finished segment's end time,
+    # the restart resumes there (-ss) with the next wrap slot (-segment_start_number), so playback continues.
     $flatAvsLive = (-not $isFisheyeTempPass2) -and
         $fullInput.EndsWith('.avs', [StringComparison]::OrdinalIgnoreCase) -and
         [bool](Get-Command Test-StreamTo3DGuiAvs -ErrorAction SilentlyContinue) -and
         (Test-StreamTo3DGuiAvs -AvsPath $fullInput)
-    if ($flatAdaptive -or $flatAvsLive) {
+    if ($flatAvsLive) {
         $flatSegList = Join-Path $env:TEMP ('loopsegments-flat-seglist-{0}.csv' -f [guid]::NewGuid().ToString('N').Substring(0, 10))
         $segmentMuxerOutArgs = @($segmentMuxerOutArgs) + @('-segment_list', $flatSegList, '-segment_list_type', 'csv')
-    }
-    if ($flatAdaptive) {
-        Write-Host 'DLNA segment bitrate follows the PC -> Quest test: a new result (>= 15% off) restarts the export at the next segment boundary.'
     }
     if ($flatAvsLive) {
         Write-Host 'StreamTo3D settings follow the XR page: a change restarts the export at the next segment boundary.'
@@ -1631,8 +1639,6 @@ try {
             $workflowDeadlineAtUtc = $parsedDeadline
         }
     }
-    $flatLastCheck = [DateTime]::UtcNow
-    $flatPendingMbps = 0
     $flatPendingRows = 0
     $flatRestarts = 0
     $flatEarlierSec = 0.0
@@ -1640,7 +1646,6 @@ try {
     $flatAvsLastCheck = [DateTime]::UtcNow
     # Finished segments so far (-segment_list csv rows): a new row = a segment boundary to restart at.
     function Get-FlatSegListRows([string] $Path) { @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) }
-    if (-not (Get-Variable -Name flatAdaptive -Scope 0 -ErrorAction SilentlyContinue)) { $flatAdaptive = $false; $flatSegList = '' }
     while ($true) {
         if ([DateTime]::UtcNow -ge $transcodeTimeoutAtUtc) {
             Write-Warning "Transcode timeout reached ($($script:TranscodeTimeoutSeconds)s). Stopping ffmpeg process tree..."
@@ -1686,26 +1691,15 @@ try {
             Stop-ProcessTreeByPid -PidToKill $ffProc.Id
             break
         }
-        if ($flatAdaptive -or $flatAvsLive) {
-            if ($flatAdaptive -and ([DateTime]::UtcNow - $flatLastCheck).TotalSeconds -ge 5) {
-                $flatLastCheck = [DateTime]::UtcNow
-                $qNow = Get-QuestLanSegmentBitrateMbps
-                if ($qNow -and $segmentMbps -gt 0 -and [Math]::Abs([int]$qNow.Mbps - $segmentMbps) / [double]$segmentMbps -ge 0.15 -and [int]$qNow.Mbps -ne $flatPendingMbps) {
-                    if ($flatPendingMbps -le 0 -and -not $flatPendingAvs) {
-                        $flatPendingRows = @(Get-FlatSegListRows $flatSegList).Count
-                    }
-                    $flatPendingMbps = [int]$qNow.Mbps
-                    Write-Host ("[bitrate] PC -> Quest test changed {0}M -> {1}M: restarting the export at the next segment boundary..." -f $segmentMbps, $flatPendingMbps)
-                }
-            }
-            if ($flatAvsLive -and ([DateTime]::UtcNow - $flatAvsLastCheck).TotalSeconds -ge 2) {
+        if ($flatAvsLive) {
+            if (([DateTime]::UtcNow - $flatAvsLastCheck).TotalSeconds -ge 2) {
                 $flatAvsLastCheck = [DateTime]::UtcNow
                 $sigNow = Get-StreamTo3DLiveSettingsSignature
                 if ($sigNow -ne $avsLiveSig) {
                     $avsLiveSig = $sigNow
                     $chk = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput -CheckOnly
                     if ($chk.Pending) {
-                        if ($flatPendingMbps -le 0 -and -not $flatPendingAvs) {
+                        if (-not $flatPendingAvs) {
                             $flatPendingRows = @(Get-FlatSegListRows $flatSegList).Count
                         }
                         $flatPendingAvs = $true
@@ -1714,7 +1708,7 @@ try {
                     }
                 }
             }
-            if ($flatPendingMbps -gt 0 -or $flatPendingAvs) {
+            if ($flatPendingAvs) {
                 $rows = @(Get-FlatSegListRows $flatSegList)
                 if ($rows.Count -gt $flatPendingRows) {
                     # A segment just finished: resume exactly at its end, in the other wrap slot.
@@ -1730,10 +1724,6 @@ try {
                         $fmtSec = $ssSec.ToString('0.######', [Globalization.CultureInfo]::InvariantCulture)
                         $nextIdx = ($lastIdx + 1) % 2
                         $restartWhy = [System.Collections.Generic.List[string]]::new()
-                        if ($flatPendingMbps -gt 0) {
-                            $segmentMbps = $flatPendingMbps
-                            $restartWhy.Add('bitrate')
-                        }
                         if ($flatPendingAvs) {
                             # ffmpeg is stopped: AviSynth reads the rewritten script when the restart opens it.
                             $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
@@ -1774,10 +1764,8 @@ try {
                         Write-Host ("[restart] Export restarted at {0:0.###} s (slot {1:D2}) with {2}M CBR (restart {3}: {4}); stderr log: {5}" -f $ssSec, $nextIdx, $segmentMbps, $flatRestarts, ($restartWhy -join '; '), $ffmpegStdErrLogPath)
                     } else {
                         Write-Warning "[restart] Could not read the finished segment from $($flatSegList) - export stopped, not restarted."
-                        $flatAdaptive = $false
                         $flatAvsLive = $false
                     }
-                    $flatPendingMbps = 0
                     $flatPendingAvs = $false
                     continue
                 }
@@ -1814,6 +1802,19 @@ try {
         if ($exitCode -ne 0 -and $isFisheyeTempPass2 -and (Test-FfmpegAppearsSuccessfulFromStderr -StdErrPath $ffmpegStdErrLogPath)) {
             Write-Warning "Fisheye pass-2 ffmpeg exit $exitCode after usable progress (signal/stop); continuing chase from resume state."
             $exitCode = 0
+        }
+        if ($exitCode -eq 0 -and -not $isFisheyeTempPass2) {
+            # ffmpeg exits 0 even when its input stops early (StreamTo3D's source can fail to open mid-clip on a
+            # restart: 0 frames, "Output file is empty"): check the export reached the clip's end, so the batch
+            # does not count a cut-short clip as completed.
+            $clipSec = Get-FfmpegStderrInputDurationSec -StdErrPath $ffmpegStdErrLogPath
+            $reachedSec = $ssSec + (Get-FfmpegStderrMaxOutputTimeSec -StdErrPath $ffmpegStdErrLogPath)
+            if ($clipSec -gt 0 -and $reachedSec -lt $clipSec - 5) {
+                $fmtClock = { param([double] $s) '{0}:{1:00}' -f [int][Math]::Floor($s / 60), [int][Math]::Floor($s % 60) }
+                $why = (Select-String -LiteralPath $ffmpegStdErrLogPath -Pattern 'faulted|Error during demuxing|Output file is empty' -ErrorAction SilentlyContinue | Select-Object -First 1).Line
+                Write-Warning ("Export ended early at {0} of {1}{2}: treating the clip as failed." -f (& $fmtClock $reachedSec), (& $fmtClock $clipSec), $(if ($why) { ' (' + $why.Trim() + ')' } else { '' }))
+                $exitCode = 1
+            }
         }
     }
     Write-Host "FFmpeg exit code: $exitCode"
