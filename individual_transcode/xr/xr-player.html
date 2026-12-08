@@ -31,11 +31,16 @@
       padding: 0.45rem 0.75rem; font-size: 0.95rem; border-radius: 6px; border: 1px solid #444;
       background: #222; color: #eee;
     }
-    #xr-label { font-size: 0.9rem; color: #9ca3af; word-break: break-all; max-width: 40rem; }
+    #xr-label { font-size: 0.9rem; color: #9ca3af; word-break: break-all; max-width: 40rem; margin: 0; }
+    .xr-launch-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: center; margin: 0.25rem 0 0.5rem; }
+    .xr-help { max-width: 36rem; color: #aaa; font-size: 0.85rem; line-height: 1.4; text-align: left; }
+    .xr-help summary { cursor: pointer; text-align: center; color: #9ca3af; }
+    .xr-help p { margin: 0.4rem 0; }
+    .xr-help .warn { margin: 0.4rem 0; font-size: inherit; }
     a.back { color: #93c5fd; margin-top: 0.75rem; }
     .toolbar button.active { background: #166534; border-color: #22c55e; }
     .xr-file-panel {
-      width: min(40rem, 100%); max-height: min(42vh, 22rem); overflow: auto;
+      width: min(40rem, 100%); max-height: min(34vh, 20rem); overflow: auto;
       text-align: left; border: 1px solid #333; border-radius: 8px; background: #1a1a1a;
       margin: 0.25rem 0 0.75rem;
     }
@@ -302,8 +307,10 @@
   </div>
   <div id="overlay" class="play-overlay">
     <h1>3D Playlist XR Player</h1>
-    <p class="muted">The 3d_playlist_local DLNA segments on <code>{{XR_HOST_HTML}}</code>: <strong>Hybrid</strong> / <strong>Fisheye</strong> / <strong>Flat</strong> = <code>{{XR_MEDIA_ROOT_HTML}}</code><code>hybrid|fisheye|flat\3d_op_*.mkv</code>. Each 60 s slot plays in the order it was written, then the next one.</p>
-    <p class="warn">Quest WebXR needs a <strong>secure context</strong>: Quest Browser <code>chrome://flags</code> "Insecure origins treated as secure" must list <code>{{XR_ORIGIN_HTML}}</code> (the workflow's Quest push adds it). Passthrough = <strong>Enter AR</strong> (not Enter VR). Fisheye background: <strong>{{XR_BG_HTML}}</strong> - <strong>Chroma</strong> starts on with that key, so the area around the fisheye circles shows the room. Key color black (#000000) is a brightness key: near-black pixels go transparent, so very dark scenes show the room too (untick Chroma to stop it).</p>
+    <div class="xr-launch-row">
+      <button type="button" class="play-btn" id="xr-launch">Launch Engine</button>
+      <p id="xr-label" role="status">Loading playlists…</p>
+    </div>
     <p id="xr-webxr-status" class="muted" style="font-size:0.85rem;max-width:36rem" role="status">Checking WebXR…</p>
     <div class="toolbar" role="group" aria-label="Playlist">
       <button type="button" id="xr-mode-hybrid" class="active">Hybrid</button>
@@ -346,17 +353,14 @@
         </select>
       </label>
     </div>
-    <p class="muted" style="font-size:0.85rem;max-width:36rem">Projection <strong>Auto</strong> follows the Skybox suffix: <code>_LR_180_FISHEYE</code> = fisheye 180, <code>_LR_180</code> = VR180 half sphere, <code>_Full_SBS</code> (or none) = flat screen. SBS eye-split (left/right halves). PC: mouse look / WASD. Enable <strong>Chroma</strong> for a key-colored background over passthrough.</p>
-    <p id="xr-label" role="status">Loading playlists…</p>
-    <p style="margin: 1rem 0 0">
-      <button type="button" class="play-btn" id="xr-launch">Launch Engine</button>
-    </p>
-    <p class="muted" style="margin-top:1rem;font-size:0.85rem">
-      Chroma key color is the picker or the preset swatches next to <strong>Chroma</strong> (use a swatch to leave black: the Quest color dialog cannot brighten #000000). Similarity 0.3, smoothness 0.08.
-    </p>
-    <a class="back" href="/xr_lists.json">xr_lists.json</a>
-    ·
-    <a class="back" href="/xr_debug.json">xr_debug.json</a>
+    <details class="xr-help">
+      <summary>Help</summary>
+      <p>Segments on <code>{{XR_HOST_HTML}}</code> from <code>{{XR_MEDIA_ROOT_HTML}}</code><code>hybrid|fisheye|flat\3d_op_*.mkv</code>, played in write order.</p>
+      <p class="warn">Quest needs <code>{{XR_ORIGIN_HTML}}</code> in <code>chrome://flags</code> "Insecure origins treated as secure" (the Quest push adds it). Passthrough = <strong>Enter AR</strong>.</p>
+      <p>Fisheye background <strong>{{XR_BG_HTML}}</strong>: Chroma starts on with that key. Black is a brightness key (dark scenes show the room too); pick it from a swatch. Similarity 0.3, smoothness 0.08.</p>
+      <p>Projection <strong>Auto</strong>: <code>_LR_180_FISHEYE</code> = fisheye, <code>_LR_180</code> = VR180, else flat. PC: mouse look / WASD.</p>
+      <p><a class="back" href="/xr_lists.json">xr_lists.json</a> · <a class="back" href="/xr_debug.json">xr_debug.json</a></p>
+    </details>
   </div>
 
   <!-- Outside a-assets; tiny opacity — feeds VideoTexture (avoid display:none / opacity:0). -->
