@@ -1723,22 +1723,17 @@ try {
                         $ssSec += $endSec
                         $fmtSec = $ssSec.ToString('0.######', [Globalization.CultureInfo]::InvariantCulture)
                         $nextIdx = ($lastIdx + 1) % 2
-                        $restartWhy = [System.Collections.Generic.List[string]]::new()
-                        if ($flatPendingAvs) {
-                            # ffmpeg is stopped: AviSynth reads the rewritten script when the restart opens it.
-                            $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
-                            Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $nextIdx -Workflow $avsLiveWorkflow -Change
-                            $restartWhy.Add('StreamTo3D ' + $avsLive.Summary)
-                        }
+                        # ffmpeg is stopped: AviSynth reads the rewritten script when the restart opens it.
+                        $avsLive = Sync-StreamTo3DAvsLiveSettings -AvsPath $fullInput
+                        Write-StreamTo3DLiveStatus -AvsPath $fullInput -Values $avsLive.Values -FromSec $ssSec -Slot $nextIdx -Workflow $avsLiveWorkflow -Change
                         Remove-Item -LiteralPath $flatSegList -Force -ErrorAction SilentlyContinue
                         $flatSegList = Join-Path $env:TEMP ('loopsegments-flat-seglist-{0}.csv' -f [guid]::NewGuid().ToString('N').Substring(0, 10))
                         # The restarted export's first finished segment is the first one with the new values.
-                        if ($flatPendingAvs) { $avsFirstSegList = $flatSegList }
+                        $avsFirstSegList = $flatSegList
                         $newArgs = [System.Collections.Generic.List[string]]::new()
                         for ($ai = 0; $ai -lt $argList.Count; $ai++) {
                             $a = [string]$argList[$ai]
                             if ($a -eq '-ss') { $newArgs.Add($a); $newArgs.Add($fmtSec); $ai++; continue }
-                            if ($a -eq '-b:v' -or $a -eq '-maxrate') { $newArgs.Add($a); $newArgs.Add("${segmentMbps}M"); $ai++; continue }
                             if ($a -eq '-segment_list') { $newArgs.Add($a); $newArgs.Add($flatSegList); $ai++; continue }
                             if ($a -eq '-segment_start_number') { $ai++; continue }
                             if ($a -eq '-segment_wrap') { $newArgs.Add($a); $newArgs.Add([string]$argList[$ai + 1]); $newArgs.Add('-segment_start_number'); $newArgs.Add("$nextIdx"); $ai++; continue }
@@ -1761,7 +1756,7 @@ try {
                             Set-FfmpegCpuPlacement -Process $ffProc -Label 'segment export (restart)'
                         }
                         $flatRestarts++
-                        Write-Host ("[restart] Export restarted at {0:0.###} s (slot {1:D2}) with {2}M CBR (restart {3}: {4}); stderr log: {5}" -f $ssSec, $nextIdx, $segmentMbps, $flatRestarts, ($restartWhy -join '; '), $ffmpegStdErrLogPath)
+                        Write-Host ("[restart] Export restarted at {0:0.###} s (slot {1:D2}) with {2}M CBR (restart {3}: StreamTo3D {4}); stderr log: {5}" -f $ssSec, $nextIdx, $segmentMbps, $flatRestarts, $avsLive.Summary, $ffmpegStdErrLogPath)
                     } else {
                         Write-Warning "[restart] Could not read the finished segment from $($flatSegList) - export stopped, not restarted."
                         $flatAvsLive = $false
