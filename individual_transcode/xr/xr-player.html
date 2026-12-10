@@ -39,6 +39,10 @@
     .xr-help summary { cursor: pointer; text-align: center; color: #9ca3af; }
     .xr-help p { margin: 0.4rem 0; }
     .xr-help .warn { margin: 0.4rem 0; font-size: inherit; }
+    .xr-help.xr-gestures table { border-collapse: collapse; width: 100%; margin: 0.3rem 0; }
+    .xr-help.xr-gestures th { text-align: left; color: #d1d5db; padding: 0.35rem 0 0.15rem; font-weight: 600; }
+    .xr-help.xr-gestures td { padding: 0.15rem 0.5rem 0.15rem 0; vertical-align: top; border-top: 1px solid #333; }
+    .xr-help.xr-gestures td:first-child { white-space: nowrap; color: #e5e7eb; }
     a.back { color: #93c5fd; margin-top: 0.75rem; }
     .toolbar button.active { background: #166534; border-color: #22c55e; }
     .xr-file-panel {
@@ -362,6 +366,27 @@
       <p>Fisheye background <strong>{{XR_BG_HTML}}</strong>: Chroma starts on with that key. Black is a brightness key (dark scenes show the room too); pick it from a swatch. Similarity 0.3, smoothness 0.08.</p>
       <p>Projection <strong>Auto</strong>: <code>_LR_180_FISHEYE</code> = fisheye, <code>_LR_180</code> = VR180, else flat. PC: mouse look / WASD.</p>
       <p><a class="back" href="/xr_lists.json">xr_lists.json</a> · <a class="back" href="/xr_debug.json">xr_debug.json</a></p>
+    </details>
+    <details class="xr-help xr-gestures">
+      <summary>Gestures</summary>
+      <p>Quest hands, no controllers needed.</p>
+      <table>
+        <tr><th colspan="2">This page (2D, before Enter AR / VR)</th></tr>
+        <tr><td>Pinch once</td><td>Play / pause (comes ~0.6 s late, while it waits for a 2nd pinch)</td></tr>
+        <tr><td>Pinch twice</td><td>Enter AR (passthrough)</td></tr>
+        <tr><td>Pinch 3 times</td><td>Enter VR</td></tr>
+        <tr><th colspan="2">In AR / VR</th></tr>
+        <tr><td>Pinch once</td><td>Play / pause (~0.6 s late). Controller trigger: play / pause at once</td></tr>
+        <tr><td>Pinch twice</td><td>Switch to AR (from VR)</td></tr>
+        <tr><td>Pinch 3 times</td><td>Switch to VR (from AR)</td></tr>
+        <tr><td>Index finger up, hold</td><td>Volume up 10%, again every 0.4 s while held</td></tr>
+        <tr><td>Index finger down, hold</td><td>Volume down 10% (to mute), again every 0.4 s while held</td></tr>
+        <tr><td>Thumbs down, hold 1 s</td><td>Exit to this page (either hand)</td></tr>
+        <tr><td>Both thumbs up, hold 1 s</td><td>Pinch-only on / off: only pinches work (no exit, no volume)</td></tr>
+        <tr><td>Palm up, pinch</td><td>Quest menu (system gesture, always works)</td></tr>
+      </table>
+      <p>How to hold them: <strong>index up / down</strong> = index straight, middle, ring and little finger curled, thumb away from the index. <strong>Thumbs up / down</strong> = all four fingers curled, thumb sticking well out (a fist with the thumb across does nothing). Gestures wait ~1.5 s after entering AR / VR.</p>
+      <p>The ring in front of your eyes: <span style="color:#fff">white</span> fills while a thumbs down holds (exit), <span style="color:#ffb000">amber</span> fills for both thumbs up, then flashes amber (pinch-only on) or <span style="color:#40ff60">green</span> (all gestures). <span style="color:#40c8ff">Cyan</span> = volume level; full <span style="color:#ff4040">red</span> = muted.</p>
     </details>
   </div>
 
