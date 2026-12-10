@@ -222,6 +222,19 @@ Run sequence:
 #   finds, not only the -ProcessId ones: with two workflows open, a tile press reaches both.
 # Messages: [leaf-export] Paused/Resumed N DLNA export ffmpeg process(es)...
 #
+# RGB webcam (laptop): off while a workflow runs, so Windows Hello face unlock uses the IR webcam alone and works in
+#   low light (the PC locked by the XR page's lock in a dark room). Hybrid / fisheye batch and the flat orchestrator:
+#   Start-PlaylistQuestSession.ps1 runs individual_transcode\Invoke-PlaylistRgbWebcam.ps1 -Hold first, before the
+#   Quest steps and whether or not the Quest session is on. It is a hold in the shared windows_tools\Set-RgbWebcam.ps1
+#   ($env:WINDOWS_TOOLS_REPO, else <scripts root>\windows_tools), also used by the Loop Segments companion: the
+#   webcam stays off while any workflow or the companion runs, and comes back on at the last release only if a hold
+#   turned it off. Released by the workflow's quit cleanup (Invoke-DlnaWorkflowQuitCleanup); End session and the
+#   natural-end watcher also drop the holds of workflows that have ended (a killed window never released its own).
+#   Never stops a workflow: no webcam, windows_tools missing or any error = one "RGB webcam:" line.
+#   One-time setup (one UAC prompt; elevated scheduled tasks, so no UAC per run):
+#     <windows_tools>\Set-RgbWebcam.ps1 -Register      (without it the line says so and nothing changes)
+#   Off: $env:PLAYLIST_RGB_WEBCAM = '0', or "rgbWebcamOff": false in individual_transcode\quest\playlist-quest.json.
+#
 # Quest headset (optional; needs quest_tools): hybrid / fisheye batch and the flat orchestrator call
 #   individual_transcode\Start-PlaylistQuestSession.ps1 at start (not -DryRun), as early as possible: right after
 #   the duplicate-run check, before the companions and the PotPlayer start-clip gate, so the PC Wi-Fi switch, the
