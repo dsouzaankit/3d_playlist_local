@@ -549,6 +549,17 @@ function Close-PlaylistQuestXrBeforeQuit {
     }
 }
 
+# RGB webcam hold (Start-PlaylistQuestSession.ps1 sets PLAYLIST_RGB_WEBCAM_HOLDER_PID to the workflow
+# PID): release it at quit. Back on only when no other workflow / the Loop Segments companion still
+# holds it. Only in the workflow process itself; never throws.
+function Release-PlaylistRgbWebcamOnQuit {
+    if ([string]$env:PLAYLIST_RGB_WEBCAM_HOLDER_PID -ne [string]$PID) { return }
+    Remove-Item Env:PLAYLIST_RGB_WEBCAM_HOLDER_PID -ErrorAction SilentlyContinue
+    $hook = Join-Path $PSScriptRoot 'Invoke-PlaylistRgbWebcam.ps1'
+    if (-not (Test-Path -LiteralPath $hook -PathType Leaf)) { return }
+    try { & $hook -Release -WorkflowPid $PID } catch { Write-Host "RGB webcam: release skipped ($($_.Exception.Message))." }
+}
+
 function Invoke-DlnaWorkflowQuitCleanup {
     <#
     .SYNOPSIS
@@ -574,6 +585,7 @@ function Invoke-DlnaWorkflowQuitCleanup {
     $subst = $null
     if (-not $DryRun.IsPresent) {
         Close-PlaylistQuestXrBeforeQuit
+        Release-PlaylistRgbWebcamOnQuit
         try {
             Sync-SkyboxDlnaShareMapping -ExpectedRoot $script:DlnaSegmentRootPreferred -Removed
         } catch {
