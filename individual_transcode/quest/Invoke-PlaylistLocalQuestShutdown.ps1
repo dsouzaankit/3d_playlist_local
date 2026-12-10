@@ -18,7 +18,7 @@
        delivered = tried again every 5 s, up to 3 times), wait for each to exit (its own quit
        cleanup), Enter again after 60 s, kill after enterExitSec (playlist-quest.json, 180 s);
     3. RGB webcam: drop the stopped workflows' holds (Invoke-PlaylistRgbWebcam.ps1 -Release); back on
-       once no workflow / companion holds it (nothing opens on the PC any more: a control page tab
+       30 min after no workflow / companion holds it (nothing opens on the PC any more: a control page tab
        you opened there closes itself);
     4. the companion (launcher shell or its Chromium running):
        a. close its Chromium gracefully (taskkill without /F: profile saved and synced), force after
