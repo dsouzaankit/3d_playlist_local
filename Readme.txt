@@ -227,8 +227,10 @@ Run sequence:
 #   Start-PlaylistQuestSession.ps1 runs individual_transcode\Invoke-PlaylistRgbWebcam.ps1 -Hold first, before the
 #   Quest steps and whether or not the Quest session is on. It is a hold in the shared windows_tools\Set-RgbWebcam.ps1
 #   ($env:WINDOWS_TOOLS_REPO, else <scripts root>\windows_tools), also used by the Loop Segments companion: the
-#   webcam stays off while any workflow or the companion runs, and comes back on at the last release only if a hold
-#   turned it off. Released by the workflow's quit cleanup (Invoke-DlnaWorkflowQuitCleanup); End session and the
+#   webcam stays off while any workflow or the companion runs, and comes back on 30 min after the last release (so
+#   face unlock still works in the dark right after) only if a hold turned it off; a new hold before then keeps it
+#   off. Turn it on now (or off again): double-click <windows_tools>\Toggle-RgbWebcam.cmd (the "RGB webcam:" line
+#   says so; it waits for Enter). Released by the workflow's quit cleanup (Invoke-DlnaWorkflowQuitCleanup); End session and the
 #   natural-end watcher also drop the holds of workflows that have ended (a killed window never released its own).
 #   Never stops a workflow: no webcam, windows_tools missing or any error = one "RGB webcam:" line.
 #   One-time setup (one UAC prompt; elevated scheduled tasks, so no UAC per run):
