@@ -2,7 +2,7 @@ Run sequence:
 
 # Script layout (flat / fisheye / hybrid)
 #   Scripts root:      the folder holding 3d_playlist_local\, py_venv1\, setup_venv.bat, AutoHotkey\,
-#                      Skybox_vr_pc\ ("iOS apps"\ optional). Default P:\all_scripts, but ANY drive/path works
+#                      ("iOS apps"\ optional). Default P:\all_scripts, but ANY drive/path works
 #                      (see "Moving the scripts root to another drive" below). Written as <root> here.
 #   Canonical scripts: <root>\3d_playlist_local  (robocopy source at batch start)
 #                      F:\all_scripts hub is retired — do not sync or run from F:\all_scripts
@@ -31,18 +31,16 @@ Run sequence:
 #     Running a launcher from the master copy (or the drive scan) re-registers the pointer, so the copy
 #     you set up or ran last wins for media on drives WITHOUT their own <drive>:\all_scripts. Pin one with: setx ALL_SCRIPTS_ROOT I:\all_scripts
 #   The launchers export ALL_SCRIPTS_ROOT to child scripts (companion AutoHotkey, hybrid_workflow.json,
-#   Skybox_vr_pc, "iOS apps"\ios_3d_loop_segments for the Quest session).
+#   "iOS apps"\ios_3d_loop_segments for the Quest session).
 #   global_rand_3d_playlist uses the same lookup (it loads Resolve-AllScriptsRoot.ps1), starting from its own folder.
 #   setup_venv.bat uses its own folder (%~dp0) and rebuilds py_venv1 only when its python is missing or
 #   broken (a copied venv still runs: pyvenv.cfg home= is the base Python on C:). It calls the venv python
 #   directly (a copied activate.bat still points at the old drive). Requires `py -3.12` on the PC.
-#   Still drive-specific by design: media roots, the web companion hub, Skybox_vr_pc\skybox_vr_pc.config.json
-#   SharePath (P:\p_cld_media) and the dummy M: DLNA output letter.
+#   Still drive-specific by design: media roots, the web companion hub and the dummy M: DLNA output letter.
 #   Virtual / cloud drives (e.g. Icedrive): Defender may quarantine the compiled AutoHotkey *.exe
 #   (Trojan:Win32/Bearfoos.B!ml, false positive) while it syncs, so robocopy reports exit 8 for that file.
 #   Restore / allow it in Windows Security, or run with -SkipCompanionBinaries.
-#                      Skybox PC client helpers: git submodule Skybox_vr_pc (github.com/dsouzaankit/skybox-vr-pc)
-#                      After clone: git submodule update --init. Override root with SKYBOX_VR_PC_ROOT.
+#                      Skybox PC client: no longer used (not started, mapped or quit by any workflow).
 #   Context menu:      run individual_transcode\Install-ContextMenu.ps1 once per user from the deploy copy you want Explorer to use
 # Logs/cleanup:  individual_transcode\LOGS.md (full catalog + purge commands);
 #                  Cleanup-TranscodeLogs.ps1 (all deploy copies' *.log by default, including media_folder_watcher / hybrid;
@@ -69,15 +67,11 @@ Run sequence:
 #     subst M: for DLNA *output*, not input media.
 #
 # DLNA segment root (flat / fisheye / hybrid): M:\m1_media\3d_fullsbs_trans
-#   Skybox PC client share should keep pointing at that path.
 #   Ensure-DlnaSegmentRoot always stores under %AppData%\3d_playlist_local. During the run,
-#   Explorer dummy M: is subst'd to %AppData%\m1_media_dlna_subst + junction so the Skybox path
+#   Explorer dummy M: is subst'd to %AppData%\m1_media_dlna_subst + junction so the path
 #   stays M:\m1_media\3d_fullsbs_trans. Never writes onto a real M: volume. If a real M: (or a
 #   subst to some other folder) is already mapped, a free D–Z letter is chosen for that run
-#   ({letter}:\m1_media\3d_fullsbs_trans). Ensure-DlnaSegmentRoot starts the Skybox PC client if
-#   idle, then updates Add folders (remove stale 3d_fullsbs_trans / old k1_media / f1_media entries,
-#   add the live dummy path). If Skybox cannot be started, the console warns you to add that path.
-#   Set 3D_PLAYLIST_SKIP_SKYBOX=1 to skip launching Skybox (mappings still sync if it is already up).
+#   ({letter}:\m1_media\3d_fullsbs_trans).
 #   All three workflows (flat orchestrator, fisheye batch, hybrid batch) call
 #   Ensure-DlnaSegmentRoot and write under the mapped letter.
 #   av1_qsv GPU encode stays on for all minute-segment exports (flat DLNA, fisheye pass-1+2,
@@ -86,10 +80,10 @@ Run sequence:
 #     (no DirectShow fps=/convertfps, no ffmpeg -vf fps= — those blend via AviSynth/QSV VPP
 #     and look soft). QSV rejects NTSC rates.
 #   DLNA minute slots are .mkv (3d_op_%02d[_Suffix].mkv), not .mp4: Matroska remuxes mixed
-#     sources with -c copy (as-is: already-3D or >4K), tolerates wrap-2 overwrite while Skybox reads the
+#     sources with -c copy (as-is: already-3D or >4K), tolerates wrap-2 overwrite while the player reads the
 #     sibling slot, and carries av1_qsv without MP4 brand/moov pain. Pass-1 mezzanine stays
 #     fragmented .fisheye.frag.mp4 so the file can grow while chase reads it. Prefer MP4 for
-#     phone/progressive export (ios_3d_loop_segments), not Skybox PC DLNA slots.
+#     phone/progressive export (ios_3d_loop_segments), not DLNA minute slots.
 #   Pass-1 fisheye eye is capped at 1920 px (Run-FisheyeV360.ps1 -FisheyeMaxEyeSize; 0 = native).
 #     A native 3840 eye from a 4K source ran ~0.37x; pass-2 chase then catches the mezzanine edge
 #     and 3d_op_* segments come out shorter than 60s.
@@ -136,14 +130,8 @@ Run sequence:
 #     Virtual Desktop paths are only extra candidates, each probed, and a PC without Vulkan falls back to CPU v360.
 #   Run start (all 3): Ensure-DlnaSegmentRoot -Force recreates empty flat/fisheye/hybrid/fisheye_temp
 #     trees and restores any <sha256>.tmp media and .avs (via .dlna_obf_map.json) from a prior quit.
-#     Also starts the Skybox PC client if it is idle (locate exe / Steam, hide to tray, wait for
-#     :8018 via the Skybox_vr_pc submodule — same idea as the Loop Segments companion), maps the AirScreen share
-#     from skybox_vr_pc.config.json, and adds 3d_fullsbs_trans Add folders.
-#   Run quit (all 3 finally: success / abort / timeout): Invoke-DlnaWorkflowQuitCleanup removes
-#     Skybox Add-folders 3d_fullsbs_trans and the Skybox_vr_pc AirScreen share (p_cld_media).
-#     Does not touch Loop Segments pcld_ios_media / L: rclone nodes. Then quits Skybox only if this run
-#     started it (already-running Skybox is left alone; the started-by-workflow marker is kept when Skybox
-#     is already up so hidden pass-2 / leaf children do not wipe it). Obfuscates media and .avs to <sha256(relativePath)>.tmp (scrambled .dlna_obf_map.json;
+#   Run quit (all 3 finally: success / abort / timeout): Invoke-DlnaWorkflowQuitCleanup
+#     obfuscates media and .avs to <sha256(relativePath)>.tmp (scrambled .dlna_obf_map.json;
 #     includes fisheye_temp\avs\*.avs), then Remove-DlnaSegmentRootSubst (clears dummy subst M:
 #     + junction; Explorer icon goes away). Idempotent. Next start recreates dummy M:.
 #     Hybrid/fisheye robocopy re-invoke wrapper also runs quit cleanup so stale media-side
@@ -168,7 +156,7 @@ Run sequence:
 #     Deletes 3d_op_*.mkv in flat\ fisheye\ hybrid\ (Full_SBS / LR_180_FISHEYE / LR_180 as-is, context menu
 #     too) plus their quit-obfuscated <sha256>.tmp / _dlna_obf_* copies, and drops those .dlna_obf_map.json
 #     entries. Keeps fisheye_temp\avs, logs and the folder tree. Reads the %AppData%\3d_playlist_local store
-#     directly (no subst M:, no restore, no Skybox start). Stops leaf export ffmpeg first.
+#     directly (no subst M:, no restore). Stops leaf export ffmpeg first.
 #       .\Cleanup-DlnaSegmentExports.ps1 -DryRun              # list files + sizes, delete nothing
 #       .\Cleanup-DlnaSegmentExports.ps1                      # delete
 #       -IncludeFisheyeTemp   also pass-1 mezzanines (fisheye_temp\*.fisheye.frag.mp4)
@@ -737,7 +725,7 @@ Run sequence:
 #     60-second DLNA segments: -segment_time 60 -segment_wrap 2 -reset_timestamps 1
 #     Chase (fisheye_temp\avs): each round -t 60 max; alternates -segment_start_number 0 then 1
 #     Short rounds are normal on clips under ~3 min (a round stops at pass-1's write head); the
-#       other slot keeps the previous chunk, so the XR page / Skybox play every chunk once, in order.
+#       other slot keeps the previous chunk, so the XR page plays every chunk once, in order.
 #     Chase end: if the whole clip was one round, copy that slot onto the other (00<->01) so the
 #       previous clip does not linger; after 2+ rounds both slots already hold this clip's end.
 #       (No end-of-clip re-encode: it replayed up to the last 120s and held up the next clip.)

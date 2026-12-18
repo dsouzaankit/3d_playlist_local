@@ -95,7 +95,7 @@ def register_scripts_root():
     """Record the scripts root (parent of this 3d_playlist_local) so launchers deployed to media
     folders find it on any drive. Same pointer file as individual_transcode\\Resolve-AllScriptsRoot.ps1."""
     scripts_root = os.path.dirname(_SCRIPT_DIR)
-    # LOCALAPPDATA, not APPDATA\\3d_playlist_local (that folder is the DLNA segment store / Skybox share).
+    # LOCALAPPDATA, not APPDATA\\3d_playlist_local (that folder is the DLNA segment store).
     app_data = os.environ.get('LOCALAPPDATA')
     if not app_data:
         log('LOCALAPPDATA not set; scripts-root pointer not written (set ALL_SCRIPTS_ROOT instead).')

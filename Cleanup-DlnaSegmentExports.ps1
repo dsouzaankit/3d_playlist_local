@@ -13,7 +13,7 @@
         hybrid\3d_op_*.mkv    (Full_SBS / LR_180_FISHEYE / LR_180 as-is)
       plus their <sha256>.tmp / legacy _dlna_obf_* copies renamed on workflow quit
       (matching .dlna_obf_map.json entries are dropped)
-    - keep fisheye_temp\avs\*.avs, logs and the folder tree (Skybox share stays valid)
+    - keep fisheye_temp\avs\*.avs, logs and the folder tree
 
   Narrower than Cleanup-DlnaSegmentRoot.ps1, which wipes everything under the DLNA root
   (avs, logs, map, fisheye_temp). Works from the master scripts copy or any media-folder

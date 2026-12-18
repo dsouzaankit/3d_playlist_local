@@ -133,7 +133,7 @@ if ($allScriptsRoot) {
     $companionSyncSource = [System.IO.Path]::Combine($playlistLocal, 'AutoHotkey')
 }
 if ($allScriptsRoot) { $env:ALL_SCRIPTS_ROOT = $allScriptsRoot }
-# Ensure Skybox DLNA root (dummy subst M: + AppData store) before any Join-Path on M:\... (pwsh validates drive letters).
+# Ensure DLNA root (dummy subst M: + AppData store) before any Join-Path on M:\... (pwsh validates drive letters).
 $leafEarly = Join-Path $syncSource 'individual_transcode\Invoke-LeafFfmpegControl.ps1'
 if (-not (Test-Path -LiteralPath $leafEarly -PathType Leaf)) {
     $leafEarly = Join-Path $playlistLocal 'individual_transcode\Invoke-LeafFfmpegControl.ps1'
