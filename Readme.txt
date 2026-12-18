@@ -574,6 +574,15 @@ Run sequence:
 #         top/bottom halves compared with SSIM at 128x72 over ~6 s from 40% in. Best >= 0.75 -> 3D -> as-is;
 #         else 2D -> flat/fisheye by bitrate. Check fails -> as-is. Above 4K -> as-is without a check.
 #         Flat, look-alike halves (e.g. a test pattern) can still read as 3D. A 3D token in the name (SBS, _3D, ...) forces as-is.
+#       Caveats (3d_loop_segments, which copied any one file from the Explorer right-click menu, was retired Dec 2026):
+#         - As-is copy runs only from the hybrid / fisheye batch; the right-click entries here always re-encode.
+#           For a single file: put just that file in media_files.txt and run run_batch_vr_hybrid.ps1.
+#         - 3D files at or below asisAboveReferencePx (e.g. 1080p Half-SBS) get no picture check: without a 3D token
+#           in the name they are taken for 2D and converted again. Add a token first (movie_HSBS.mkv, movie_SBS.mkv).
+#           The fisheye batch goes by the name (or folder) token alone, at any resolution.
+#         - As-is segments are always tagged LR_180, so the XR page's Projection Auto shows them as a VR180 half
+#           sphere: for a flat SBS movie set the Projection picker to flat by hand.
+#         - No stop when Wi-Fi goes idle (3d_loop_segments had one): -BatchTimeoutSec, Enter or End session ends it.
 #       flatNonHevcAv1MaxKbps (default 4000) / flatHevcAv1MaxKbps (default 2000) — below -> flat, else fisheye
 #       defaultKindWhenBitrateUnknown (asis|flat|fisheye, default fisheye)
 #       asisSegmentSuffix (default LR_180)
