@@ -222,20 +222,17 @@ Run sequence:
 #   finds, not only the -ProcessId ones: with two workflows open, a tile press reaches both.
 # Messages: [leaf-export] Paused/Resumed N DLNA export ffmpeg process(es)...
 #
-# RGB webcam (laptop): off while a workflow runs, so Windows Hello face unlock uses the IR webcam alone and works in
-#   low light (the PC locked by the XR page's lock in a dark room). Hybrid / fisheye batch and the flat orchestrator:
-#   Start-PlaylistQuestSession.ps1 runs individual_transcode\Invoke-PlaylistRgbWebcam.ps1 -Hold first, before the
-#   Quest steps and whether or not the Quest session is on. It is a hold in the shared windows_tools\Set-RgbWebcam.ps1
-#   ($env:WINDOWS_TOOLS_REPO, else <scripts root>\windows_tools), also used by the Loop Segments companion: the
-#   webcam stays off while any workflow or the companion runs, and comes back on 30 min after the last release (so
-#   face unlock still works in the dark right after) only if a hold turned it off; a new hold before then keeps it
-#   off. Turn it on now (or off again): double-click <windows_tools>\Toggle-RgbWebcam.cmd (the "RGB webcam:" line
-#   says so; it waits for Enter). Released by the workflow's quit cleanup (Invoke-DlnaWorkflowQuitCleanup); End session and the
-#   natural-end watcher also drop the holds of workflows that have ended (a killed window never released its own).
-#   Never stops a workflow: no webcam, windows_tools missing or any error = one "RGB webcam:" line.
-#   One-time setup (one UAC prompt; elevated scheduled tasks, so no UAC per run):
-#     <windows_tools>\Set-RgbWebcam.ps1 -Register      (without it the line says so and nothing changes)
-#   Off: $env:PLAYLIST_RGB_WEBCAM = '0', or "rgbWebcamOff": false in individual_transcode\quest\playlist-quest.json.
+# RGB webcam off + no PC sleep (laptop) while a workflow runs: Windows Hello face unlock then uses the IR webcam alone and
+#   works in low light, and closing the lid or leaving the PC idle does not stop the workflow (battery or plugged in).
+#   Start-PlaylistQuestSession.ps1 runs individual_transcode\Invoke-PlaylistPcHolds.ps1 -Hold first, with or without the
+#   Quest session; the quit cleanup releases it (a killed window: End session / the natural-end watcher / the tool itself).
+#   The work is in the shared windows_tools repo (github.com/dsouzaankit/windows_tools; $env:WINDOWS_TOOLS_REPO, else
+#   <scripts root>\windows_tools), also used by the Loop Segments companion and global_rand_3d_playlist. Once the last of
+#   them ends, your sleep settings are back at once and the webcam 30 min later. Details: windows_tools\README.md.
+#   By hand: double-click <windows_tools>\Toggle-RgbWebcam.cmd or <windows_tools>\Toggle-PcAwake.cmd.
+#   Webcam one-time setup (one UAC prompt): <windows_tools>\Set-RgbWebcam.ps1 -Register. Never stops a workflow.
+#   Off: $env:PLAYLIST_RGB_WEBCAM = '0' / $env:PLAYLIST_PC_AWAKE = '0', or "rgbWebcamOff": false / "pcAwake": false in
+#   individual_transcode\quest\playlist-quest.json.
 #
 # Quest headset (optional; needs quest_tools): hybrid / fisheye batch and the flat orchestrator call
 #   individual_transcode\Start-PlaylistQuestSession.ps1 at start (not -DryRun), as early as possible: right after
