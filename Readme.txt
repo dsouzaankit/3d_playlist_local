@@ -221,7 +221,8 @@ Run sequence:
 #   The same call keeps hotspot_hold.txt (iCloud Shortcuts folder) up to date: the iPhone's unplug automation then leaves
 #   Personal Hotspot on while a workflow runs and the PC's Wi-Fi is on it. iPhone setup: windows_tools\README.md.
 #   At the end it goes back first, before the rest of the cleanup, so iCloud has time to bring it to the phone.
-#   By hand: double-click <windows_tools>\Toggle-RgbWebcam.cmd or <windows_tools>\Toggle-PcAwake.cmd.
+#   By hand: double-click <windows_tools>\Toggle-RgbWebcam.cmd, Toggle-PcAwake.cmd or Toggle-HotspotHold.cmd (same folder).
+#   A hotspot hold toggled by hand stays until toggled again (or sign-out / restart), also through End session.
 #   Webcam one-time setup (one UAC prompt): <windows_tools>\Set-RgbWebcam.ps1 -Register. Never stops a workflow.
 #   Off: $env:PLAYLIST_RGB_WEBCAM = '0' / $env:PLAYLIST_PC_AWAKE = '0', or "rgbWebcamOff": false / "pcAwake": false in
 #   individual_transcode\quest\playlist-quest.json.
