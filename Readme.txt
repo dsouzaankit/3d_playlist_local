@@ -292,9 +292,10 @@ Run sequence:
 #     is on USB with Hotspot still off, the session also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments'
 #     windows\usb\Open-IphoneHotspotScreen.ps1, over USB; phone unlocked). The shortcut turns Hotspot on, then opens its
 #     Settings screen so iOS advertises the hotspot and the Quest can find it (the one shortcut that turns Hotspot
-#     on, here and in the Loop Segments companion; "Hotspot Off Unless Held" turns it off: unplug automation, companion -TetherOffOnQuit; Loop Segments must open the shortcut link, since
+#     on, here and in the Loop Segments companion; only the iPhone's unplug automation turns it off, with "Hotspot Off
+#     Unless Held"; Loop Segments must open the shortcut link, since
 #     over USB the PC can only start an app - why no built-in iOS app can, and the automation workarounds: Loop
-#     Segments windows\README.md, "iPhone USB tethering"); as soon as the Quest shows on
+#     Segments windows\README.md, "iPhone Personal Hotspot"); as soon as the Quest shows on
 #     adb over the hotspot, or this PC's Wi-Fi joins it (a joined client keeps it advertised), the phone goes to the
 #     Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s, for the Quest; stops when the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to an
 #     AP on wifiWhitelist (5pmY, 3pKe; the Quest stays on that AP and reaches the PC there; routing is left to Windows).
