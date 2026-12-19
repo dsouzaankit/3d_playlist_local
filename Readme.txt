@@ -218,6 +218,8 @@ Run sequence:
 #   The work is in the shared windows_tools repo (github.com/dsouzaankit/windows_tools; $env:WINDOWS_TOOLS_REPO, else
 #   <scripts root>\windows_tools), also used by the Loop Segments companion and global_rand_3d_playlist. Once the last of
 #   them ends, your sleep settings are back at once and the webcam 30 min later. Details: windows_tools\README.md.
+#   The same call keeps hotspot_hold.txt (iCloud Shortcuts folder) up to date: the iPhone's unplug automation then leaves
+#   Personal Hotspot on while a workflow runs and the PC's Wi-Fi is on it. iPhone setup: windows_tools\README.md.
 #   By hand: double-click <windows_tools>\Toggle-RgbWebcam.cmd or <windows_tools>\Toggle-PcAwake.cmd.
 #   Webcam one-time setup (one UAC prompt): <windows_tools>\Set-RgbWebcam.ps1 -Register. Never stops a workflow.
 #   Off: $env:PLAYLIST_RGB_WEBCAM = '0' / $env:PLAYLIST_PC_AWAKE = '0', or "rgbWebcamOff": false / "pcAwake": false in
