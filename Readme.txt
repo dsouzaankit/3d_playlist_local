@@ -220,6 +220,7 @@ Run sequence:
 #   them ends, your sleep settings are back at once and the webcam 30 min later. Details: windows_tools\README.md.
 #   The same call keeps hotspot_hold.txt (iCloud Shortcuts folder) up to date: the iPhone's unplug automation then leaves
 #   Personal Hotspot on while a workflow runs and the PC's Wi-Fi is on it. iPhone setup: windows_tools\README.md.
+#   At the end it goes back first, before the rest of the cleanup, so iCloud has time to bring it to the phone.
 #   By hand: double-click <windows_tools>\Toggle-RgbWebcam.cmd or <windows_tools>\Toggle-PcAwake.cmd.
 #   Webcam one-time setup (one UAC prompt): <windows_tools>\Set-RgbWebcam.ps1 -Register. Never stops a workflow.
 #   Off: $env:PLAYLIST_RGB_WEBCAM = '0' / $env:PLAYLIST_PC_AWAKE = '0', or "rgbWebcamOff": false / "pcAwake": false in
@@ -291,7 +292,7 @@ Run sequence:
 #     is on USB with Hotspot still off, the session also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments'
 #     windows\usb\Open-IphoneHotspotScreen.ps1, over USB; phone unlocked). The shortcut turns Hotspot on, then opens its
 #     Settings screen so iOS advertises the hotspot and the Quest can find it (the one shortcut that turns Hotspot
-#     on, here and in the Loop Segments companion; "Hotspot Off" is the companion's; Loop Segments must open the shortcut link, since
+#     on, here and in the Loop Segments companion; "Hotspot Off Unless Held" turns it off: unplug automation, companion -TetherOffOnQuit; Loop Segments must open the shortcut link, since
 #     over USB the PC can only start an app - why no built-in iOS app can, and the automation workarounds: Loop
 #     Segments windows\README.md, "iPhone USB tethering"); as soon as the Quest shows on
 #     adb over the hotspot, or this PC's Wi-Fi joins it (a joined client keeps it advertised), the phone goes to the

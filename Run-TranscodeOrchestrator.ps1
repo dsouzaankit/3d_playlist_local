@@ -1972,6 +1972,8 @@ $orchestratorExitCode = 0
 }
 
 } finally {
+    # First, before the steps below: iCloud needs time to bring hotspot_hold.txt to the phone.
+    if (Get-Command Release-PlaylistHotspotHoldOnQuit -ErrorAction SilentlyContinue) { Release-PlaylistHotspotHoldOnQuit }
     Stop-OrchestratorCompanionBinaries
     if (-not $DryRun -and (Get-Command Invoke-DlnaWorkflowQuitCleanup -ErrorAction SilentlyContinue)) {
         # Keep logs only for real errors. Timeout (124) and user cancel (130) purge DLNA-root logs.
