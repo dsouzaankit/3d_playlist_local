@@ -257,6 +257,9 @@ Run sequence:
 #   (tabs, history, sensor on, Wi-Fi off). Quest history is deleted once either way. End session runs its helpers at
 #   above-normal priority (a fisheye run slowed them down to timeouts). Phone not answering at cleanup: the helper page
 #   that clears Quest Browser's Recently closed list is served from this PC (port controlPort + 1, default 18767).
+#   A workflow already in its own quit cleanup gets 600 s (cleanupExitSec) instead of 180 s before End session kills it.
+#   The control page also warns when the encode runs well below real time, or when the laptop is on battery with its
+#   lid closed (likely cause of a drop to about 1/6 speed): plug it in, or open the lid.
 #   Headset not worn at quit: quest_tools' after-quit history helper (Invoke-QuestHistoryRetry.ps1) finishes that cleanup when it is next worn.
 #   Headset off adb at quit (Wi-Fi off, asleep, out of range): the same helper does the whole cleanup once it is back on adb.
 #   A new workflow start stops any such helper first (log: "stopped the last quit's history helper"), so it cannot
