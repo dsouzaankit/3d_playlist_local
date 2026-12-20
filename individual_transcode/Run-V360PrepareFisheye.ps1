@@ -41,9 +41,6 @@ param(
     [string] $FisheyeV360Script = '',
     [int] $MezzanineVideoBitrateMbps = 50,
     [switch] $ContextMenu,
-    # Batch that continues the queue after a -ContextMenu clip (hybrid: Run-HybridContextMenu.ps1).
-    [ValidateSet('fisheye', 'hybrid')]
-    [string] $FollowUpBatch = 'fisheye',
     [switch] $AutoChaseTranscode,
     [switch] $NoAutoChaseTranscode,
     [switch] $ChaseOnly,
@@ -1804,16 +1801,17 @@ finally {
                 [void](Stop-DlnaStoreFfmpegProcesses)
             }
             Start-Sleep -Milliseconds 400
-            if (-not [string]::IsNullOrWhiteSpace($fisheyeBatchFollowUpMedia) `
+            # -ContextMenu -OrchestratorPid (Run-HybridContextMenu.ps1): the caller owns follow-up and DLNA quit.
+            if ($OrchestratorPid -le 0 -and -not [string]::IsNullOrWhiteSpace($fisheyeBatchFollowUpMedia) `
                 -and (Get-Command Start-FisheyeBatchQueueFollowUp -ErrorAction SilentlyContinue)) {
                 $script:FisheyeBatchFollowUpProcessStarted = $false
-                $null = Start-FisheyeBatchQueueFollowUp -CompletedMediaFullPath $fisheyeBatchFollowUpMedia -ScriptDir $thisScriptDir -Workflow $FollowUpBatch
+                $null = Start-FisheyeBatchQueueFollowUp -CompletedMediaFullPath $fisheyeBatchFollowUpMedia -ScriptDir $thisScriptDir
                 $fisheyeBatchFollowUpStarted = [bool]$script:FisheyeBatchFollowUpProcessStarted
                 if ($fisheyeBatchFollowUpStarted) {
                     Write-Host 'Queue follow-up batch started; that process will obfuscate DLNA on its quit.'
                 }
             }
-            if (-not $fisheyeBatchFollowUpStarted) {
+            if ($OrchestratorPid -le 0 -and -not $fisheyeBatchFollowUpStarted) {
                 Write-Host 'Context-menu quit: obfuscating AppData store...'
                 [void](Invoke-ContextMenuDlnaQuitCleanup -ExitCode $exitCode)
             }

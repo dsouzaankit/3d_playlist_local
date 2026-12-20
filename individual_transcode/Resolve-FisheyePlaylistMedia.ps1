@@ -169,7 +169,9 @@ function Start-FisheyeBatchQueueFollowUp {
         [string] $ScriptDir,
         # Batch that continues the queue (both use the fisheye_batch DPL and its sidecar).
         [ValidateSet('fisheye', 'hybrid')]
-        [string] $Workflow = 'fisheye'
+        [string] $Workflow = 'fisheye',
+        # Do all checks and write the sidecar, but return the bundle instead of opening a batch window.
+        [switch] $NoLaunch
     )
     $batchScriptName = if ($Workflow -eq 'hybrid') { 'run_batch_vr_hybrid.ps1' } else { 'run_batch_fisheye_v360.ps1' }
     $script:FisheyeBatchFollowUpProcessStarted = $false
@@ -227,6 +229,10 @@ function Start-FisheyeBatchQueueFollowUp {
     Write-Host "Starting $Workflow batch for remaining queue..."
     Write-Host "  Completed: $completedFull"
     Write-Host "  Batch:     $($bundle.BatchScript)"
+    if ($NoLaunch) {
+        Write-FisheyeContextHandoffLog -MediaRoot $bundle.MediaRoot -Message "Continuing in the same window (pid=$PID): $Workflow batch -ResumeAfter $completedFull"
+        return $bundle
+    }
     $handoffMsg = "Launching $Workflow batch -ResumeAfter $completedFull -SkipPotPlayer -SkipCompanionBinaries -SkipPotPlayerSeek"
     Write-FisheyeContextHandoffLog -MediaRoot $bundle.MediaRoot -Message $handoffMsg
     try {

@@ -228,7 +228,7 @@ Run sequence:
 #   Off: $env:PLAYLIST_RGB_WEBCAM = '0' / $env:PLAYLIST_PC_AWAKE = '0', or "rgbWebcamOff": false / "pcAwake": false in
 #   individual_transcode\quest\playlist-quest.json.
 #
-# Quest headset (optional; needs quest_tools): hybrid / fisheye batch and the flat orchestrator call
+# Quest headset (optional; needs quest_tools): hybrid / fisheye batch, the flat orchestrator and the right-click Hybrid entry call
 #   individual_transcode\Start-PlaylistQuestSession.ps1 at start (not -DryRun), as early as possible: right after
 #   the duplicate-run check, before the companions and the PotPlayer start-clip gate, so the PC Wi-Fi switch, the
 #   iPhone hotspot and the Quest pages come up while a start clip is picked. In the background it holds the
@@ -610,9 +610,13 @@ Run sequence:
 #     Own installer: individual_transcode\Install-HybridContextMenu.ps1 (remove: Uninstall-HybridContextMenu.ps1);
 #     Install-ContextMenu.ps1 / Uninstall-ContextMenu.ps1 handle only the flat and fisheye entries.
 #     Same route as the batch for the clicked clip (standardized copy if present), PotPlayer RememberFiles resume +
-#     5s key override, 5400 s limit, segments in ...\hybrid. No Quest session for that first clip.
-#     On success with 2+ clips in media_files.txt: run_batch_vr_hybrid.ps1 -ResumeAfter (no PotPlayer gate), which
-#     does start the Quest session. -DryRun prints the route and command only.
+#     5s key override, 5400 s limit, segments in ...\hybrid. Starts the Quest session (control page, XR page, sensor / webcam / sleep holds)
+#     like the batch, with the clicked clip; the clip itself does not start paused. The flat / fisheye entries start none.
+#     On success with 2+ clips in media_files.txt: run_batch_vr_hybrid.ps1 -ResumeAfter continues in the same window and
+#     process (no PotPlayer gate, no start pause, new 5400 s), so the Quest pages stay open across the handoff
+#     (PLAYLIST_QUEST_SESSION_CONTINUE; only the XR countdown changes).
+#     The session's PC Wi-Fi check runs before the encode starts (about 15 s, more if it has to connect).
+#     Closing the window ends the batch too. $env:PLAYLIST_QUEST_SESSION = '0' skips the Quest part (webcam / sleep holds stay). -DryRun prints the route and command only.
 #   Minute segments multiplexed to one folder (Skybox tokens): ...\hybrid\3d_op_%02d_Full_SBS.mkv /
 #     ...\hybrid\3d_op_%02d_LR_180_FISHEYE.mkv / ...\hybrid\3d_op_%02d_LR_180.mkv (as-is). Suffix switches keep the prior pair until the new encode
 #   Clips / chase rounds shorter than 60s: Copy-DlnaWrapSlotIfShortClip copies the written slot onto the other

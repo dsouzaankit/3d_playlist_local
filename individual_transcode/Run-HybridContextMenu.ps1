@@ -6,11 +6,15 @@
 .DESCRIPTION
   Same per-clip routing as run_batch_vr_hybrid.ps1 (already-3D name -> as-is, else
   Resolve-HybridWorkflowRoute.ps1 with hybrid_workflow.json); segments go to ...\3d_fullsbs_trans\hybrid.
-    fisheye -> Run-V360PrepareFisheye.ps1 -ContextMenu -FollowUpBatch hybrid (owns resume, follow-up, quit cleanup)
+    fisheye -> Run-V360PrepareFisheye.ps1 -ContextMenu
     flat    -> Run-TranscodeFfmpeg.ps1 -ContextMenu (template AVS, Full_SBS)
     asis    -> Run-SegmentCopyAsIs.ps1 (-c copy)
-  Resume: PotPlayer RememberFiles + 5s key override. On success with 2+ clips in media_files.txt the
-  rest of the queue continues in run_batch_vr_hybrid.ps1 -ResumeAfter. Space=pause export, Enter=cancel.
+  Resume: PotPlayer RememberFiles + 5s key override. Space=pause export, Enter=cancel.
+
+  Starts the Quest session like the batch does (control page + XR page on the headset, sensor off, webcam
+  off, PC awake; PLAYLIST_QUEST_SESSION=0 skips the Quest part). On success with 2+ clips in
+  media_files.txt, run_batch_vr_hybrid.ps1 -ResumeAfter continues the queue in this same process: the
+  session is tied to this PID, so its pages stay open across the handoff.
 
 .EXAMPLE
   .\Run-HybridContextMenu.ps1 -LiteralPath "E:\media\clip.mp4" -DryRun
@@ -30,6 +34,8 @@ try { $PSNativeCommandUseErrorActionPreference = $false } catch { }
 
 $exitCode = 0
 $ownsQuit = $false
+$batchRan = $false
+$cancelled = $false
 try {
     . (Join-Path $PSScriptRoot 'Invoke-LeafFfmpegControl.ps1')
     . (Join-Path $PSScriptRoot 'Resolve-FisheyePlaylistMedia.ps1')
@@ -50,77 +56,70 @@ try {
     }
     Write-Host ("Hybrid route: {0} (suffix {1}): {2}" -f $route.Kind, $route.Suffix, $route.Reason)
 
-    # Placeholder path in a dry run: Ensure-DlnaSegmentRoot would create the store.
-    $outDir = if ($DryRun) { 'M:\m1_media\3d_fullsbs_trans\hybrid' } else { Get-DlnaSegmentOutputDirectory -Kind hybrid }
+    $outDir = 'M:\m1_media\3d_fullsbs_trans\hybrid'
+    $deadlineUtc = [DateTime]::UtcNow.AddSeconds($WorkflowTimeoutSec).ToString('o')
+    if (-not $DryRun) {
+        $ownsQuit = $true
+        $outDir = Get-DlnaSegmentOutputDirectory -Kind hybrid
+        & (Join-Path $PSScriptRoot 'Start-PlaylistQuestSession.ps1') -WorkflowPid $PID -WorkflowName 'hybrid' -DeadlineUtc $deadlineUtc
+    }
 
+    # -OrchestratorPid: the child leaves queue follow-up and DLNA quit cleanup to this script.
+    $common = @('-NoPause', '-OrchestratorPid', "$PID", '-WorkflowDeadlineUtc', $deadlineUtc, '-SegmentNameSuffix', $route.Suffix)
     if ($route.Kind -eq 'fisheye') {
-        $childArgs = @(
-            '-File', (Join-Path $PSScriptRoot 'Run-V360PrepareFisheye.ps1'),
-            '-LiteralPath', $clicked, '-ContextMenu', '-FollowUpBatch', 'hybrid',
-            '-WorkflowTimeoutSec', "$WorkflowTimeoutSec",
-            '-SegmentNameSuffix', $route.Suffix, '-SegmentOutputDirectory', $outDir
-        )
-        if ($NoPause) { $childArgs += '-NoPause' }
+        $childArgs = @('-File', (Join-Path $PSScriptRoot 'Run-V360PrepareFisheye.ps1'), '-LiteralPath', $clicked,
+            '-ContextMenu', '-SegmentOutputDirectory', $outDir) + $common
     } else {
         $ssMs = [int64](Get-SeekMsForRememberedPath -TargetPath $media -AlternatePaths @($clicked))
         if (-not $DryRun) {
             $quick = Get-QuickSeekOverrideMs
             if ($null -ne $quick) { $ssMs = [int64]$quick }
         }
-        # -OrchestratorPid: the child leaves the DLNA quit cleanup to this script.
-        $childArgs = @(
-            '-File', '', '-LiteralPath', '', '-NoPause',
-            '-SsMsOverride', "$ssMs",
-            '-TranscodeTimeoutSec', "$WorkflowTimeoutSec",
-            '-OrchestratorPid', "$PID",
-            '-SegmentNameSuffix', $route.Suffix, '-OutputDirectory', $outDir
-        )
-        if ($route.Kind -eq 'flat') {
-            $childArgs[1] = Join-Path $PSScriptRoot 'Run-TranscodeFfmpeg.ps1'
-            $childArgs[3] = $clicked
-            $childArgs += @('-ContextMenu', '-SkipOrchestrator')
+        $common += @('-SsMsOverride', "$ssMs", '-TranscodeTimeoutSec', '-1', '-OutputDirectory', $outDir)
+        $childArgs = if ($route.Kind -eq 'flat') {
+            @('-File', (Join-Path $PSScriptRoot 'Run-TranscodeFfmpeg.ps1'), '-LiteralPath', $clicked, '-ContextMenu', '-SkipOrchestrator') + $common
         } else {
-            $childArgs[1] = Join-Path $PSScriptRoot 'Run-SegmentCopyAsIs.ps1'
-            $childArgs[3] = $media
-            $childArgs += '-AllowEnterCancel'
+            @('-File', (Join-Path $PSScriptRoot 'Run-SegmentCopyAsIs.ps1'), '-LiteralPath', $media, '-AllowEnterCancel') + $common
         }
     }
 
     if ($DryRun) {
         Write-Host "[DryRun] powershell.exe $(Format-FisheyeHandoffArgumentLine $childArgs)"
     } else {
-        $ownsQuit = $route.Kind -ne 'fisheye'
         & powershell.exe -NoProfile -ExecutionPolicy Bypass @childArgs
         $exitCode = [int]$LASTEXITCODE
+        $cancelled = $exitCode -eq 130
         Write-Host ("Hybrid {0} finished (exit {1}): {2}" -f $route.Kind, $exitCode, $media)
+
+        $bundle = $null
+        if ($exitCode -eq 0) {
+            $bundle = Start-FisheyeBatchQueueFollowUp -CompletedMediaFullPath $media -ScriptDir $PSScriptRoot -Workflow hybrid -NoLaunch
+        }
+        if ($bundle) {
+            # Same process on purpose (see .DESCRIPTION). No start pause: the run is already being watched.
+            $env:PLAYLIST_QUEST_SESSION_CONTINUE = '1'
+            $env:PLAYLIST_START_PAUSED = '0'
+            $batchRan = $true
+            Set-Location -LiteralPath $bundle.MediaRoot
+            & $bundle.BatchScript -ResumeAfter $media -SkipPotPlayer -SkipCompanionBinaries -SkipPotPlayerSeek
+        }
     }
 } catch {
     Write-Warning "Hybrid context menu failed: $_"
     $exitCode = 1
-    if (-not $ownsQuit -and -not $DryRun -and -not $NoPause) { Start-Sleep -Seconds 12 }
 } finally {
     if ($ownsQuit) {
-        $followUp = $false
         try {
-            if ($exitCode -eq 0) {
-                $followUp = [bool](Start-FisheyeBatchQueueFollowUp -CompletedMediaFullPath $media `
-                    -ScriptDir $PSScriptRoot -Workflow hybrid)
-            }
+            # After the batch this only covers a batch that stopped before its own cleanup; 1 = keep the
+            # logs it decided to keep.
+            [void](Invoke-ContextMenuDlnaQuitCleanup -ExitCode $(if ($batchRan) { 1 } else { $exitCode }))
         } catch {
-            Write-Warning "Hybrid queue follow-up failed: $_"
+            Write-Warning "Context-menu DLNA quit cleanup failed: $_"
         }
-        if (-not $followUp) {
-            try {
-                Write-Host 'Context-menu quit: obfuscating AppData store...'
-                [void](Invoke-ContextMenuDlnaQuitCleanup -ExitCode $exitCode)
-            } catch {
-                Write-Warning "Context-menu DLNA quit cleanup failed: $_"
-            }
-        }
-        if (-not $NoPause -and $exitCode -ne 130) {
-            Write-Host 'Closing in 8 seconds...'
-            Start-Sleep -Seconds 8
-        }
+    }
+    if (-not $DryRun -and -not $NoPause -and -not $cancelled -and -not ($batchRan -and $exitCode -eq 0)) {
+        Write-Host 'Closing in 8 seconds...'
+        Start-Sleep -Seconds 8
     }
 }
 exit $exitCode
