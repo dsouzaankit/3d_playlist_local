@@ -540,6 +540,13 @@ Run sequence:
 #   Context menu (Install-ContextMenu.ps1):
 #     .mp4/.mkv/.mov/.m4v/.avi/.wmv/.ts/.m2ts/.webm -> flat or fisheye prepare (RememberFiles + 5s key override; standardized if present)
 #     .avs -> flat SBS transcode; successful .avs may hand off to orchestrator
+#     Start position of the clicked clip (flat, fisheye and hybrid entries; Get-PotPlayerRegistrySeek.ps1):
+#       1. key within 5 s: 0 = start, 1 = 10 min, 2 = 15 min, 3 = 30 min, 4 = 45 min
+#       2. HKCU\SOFTWARE\DAUM\PotPlayerMini64\RememberFiles: position saved for the same path (standardized copy, then clicked file)
+#       3. same file name in any folder (furthest position wins, so same-named videos can mix up)
+#       4. none: from the beginning
+#       Saved position at the end: flat / as-is skip the clip (exit 0, queue moves on); fisheye encodes about the last 5 s.
+#       Press 0 to run the whole clip. Later clips of the hybrid follow-up batch start from the beginning.
 #   Output: M:\m1_media\3d_fullsbs_trans\flat\3d_op_%02d_Full_SBS.mkv
 #   AVS purge: Purge-OldAvs.ps1 — workflows keep newest 50 under .\avs at start of
 #     run_batch_convert_streamTo3D.ps1, Run-TranscodeOrchestrator.ps1, and run_batch_vr_hybrid.ps1;
