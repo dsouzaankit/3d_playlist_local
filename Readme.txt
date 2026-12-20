@@ -41,7 +41,7 @@ Run sequence:
 #   (Trojan:Win32/Bearfoos.B!ml, false positive) while it syncs, so robocopy reports exit 8 for that file.
 #   Restore / allow it in Windows Security, or run with -SkipCompanionBinaries.
 #                      Skybox PC client: no longer used (not started, mapped or quit by any workflow).
-#   Context menu:      run individual_transcode\Install-ContextMenu.ps1 once per user from the deploy copy you want Explorer to use
+#   Context menu:      run individual_transcode\Install-ContextMenu.ps1 (flat / fisheye) and Install-HybridContextMenu.ps1 (hybrid) once per user from the deploy copy you want Explorer to use
 # Logs/cleanup:  individual_transcode\LOGS.md (full catalog + purge commands);
 #                  Cleanup-TranscodeLogs.ps1 (all deploy copies' *.log by default, including media_folder_watcher / hybrid;
 #                    also deletes 3d_playlist_local\standardized\ copies; -NoStandardized skips)
@@ -185,6 +185,7 @@ Run sequence:
 # | Fisheye batch queue | run_batch_fisheye_v360.ps1 | batch window | pause leaf export | cancel clip or inter-clip wait | Invoke-BatchConsoleControlPoll |
 # | Fisheye batch prepare (per clip) | Run-V360PrepareFisheye.ps1 -ChaseSync (hidden) | batch window (not prepare) | same as batch row | same as batch row | batch parent polls; hidden shell Space-only |
 # | Fisheye context menu | Run-V360PrepareFisheye.ps1 (visible) | prepare window | pause during pass-2 rounds | cancel clip (AllowEnterCancel when not -ChaseWorker) | Invoke-TranscodeConsoleKeyPoll in prepare waits |
+# | Hybrid context menu | Run-HybridContextMenu.ps1 (visible) | that window | pause leaf export | cancel clip | the flat / fisheye / as-is child polls in the same console |
 # | Hybrid batch queue | run_batch_vr_hybrid.ps1 | batch window | pause leaf export | cancel clip or inter-clip wait | Invoke-BatchConsoleControlPoll (same as fisheye) |
 # | Fisheye / flat pass-2 inline | Run-TranscodeFfmpeg.ps1 (inside prepare or child) | parent control window | pause while export ffmpeg running | cancel when parent wires -AllowEnterCancel | Invoke-TranscodeConsoleKeyPoll + -WorkflowDeadlineUtc |
 #
@@ -584,8 +585,8 @@ Run sequence:
 #         else 2D -> flat/fisheye by bitrate. Check fails -> as-is. Above 4K -> as-is without a check.
 #         Flat, look-alike halves (e.g. a test pattern) can still read as 3D. A 3D token in the name (SBS, _3D, ...) forces as-is.
 #       Caveats (3d_loop_segments, which copied any one file from the Explorer right-click menu, was retired Dec 2026):
-#         - As-is copy runs only from the hybrid / fisheye batch; the right-click entries here always re-encode.
-#           For a single file: put just that file in media_files.txt and run run_batch_vr_hybrid.ps1.
+#         - As-is copy runs from the hybrid / fisheye batch and the right-click Hybrid entry; the flat and fisheye
+#           right-click entries always re-encode.
 #         - 3D files at or below asisAboveReferencePx (e.g. 1080p Half-SBS) get no picture check: without a 3D token
 #           in the name they are taken for 2D and converted again. Add a token first (movie_HSBS.mkv, movie_SBS.mkv).
 #           The fisheye batch goes by the name (or folder) token alone, at any resolution.
@@ -605,6 +606,13 @@ Run sequence:
 #               Already full SBS (w >= 2h-8) or no GUI template -> passthrough
 #               passthrough_sbs.template.avs: DirectShowSource + AssumeFPS integer + StackHorizontal if 2D.
 #               then Run-TranscodeFfmpeg -SegmentNameSuffix Full_SBS -OutputDirectory ...\hybrid
+#   Context menu (common video types) -> Hybrid (auto flat / fisheye / as-is): Run-HybridContextMenu.ps1
+#     Own installer: individual_transcode\Install-HybridContextMenu.ps1 (remove: Uninstall-HybridContextMenu.ps1);
+#     Install-ContextMenu.ps1 / Uninstall-ContextMenu.ps1 handle only the flat and fisheye entries.
+#     Same route as the batch for the clicked clip (standardized copy if present), PotPlayer RememberFiles resume +
+#     5s key override, 5400 s limit, segments in ...\hybrid. No Quest session for that first clip.
+#     On success with 2+ clips in media_files.txt: run_batch_vr_hybrid.ps1 -ResumeAfter (no PotPlayer gate), which
+#     does start the Quest session. -DryRun prints the route and command only.
 #   Minute segments multiplexed to one folder (Skybox tokens): ...\hybrid\3d_op_%02d_Full_SBS.mkv /
 #     ...\hybrid\3d_op_%02d_LR_180_FISHEYE.mkv / ...\hybrid\3d_op_%02d_LR_180.mkv (as-is). Suffix switches keep the prior pair until the new encode
 #   Clips / chase rounds shorter than 60s: Copy-DlnaWrapSlotIfShortClip copies the written slot onto the other

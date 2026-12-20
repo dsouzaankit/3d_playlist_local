@@ -9,13 +9,14 @@ if (Test-Path -LiteralPath $resolveStdMediaScript -PathType Leaf) {
 function Find-FisheyeBatchBundle {
     param(
         [Parameter(Mandatory = $true)]
-        [string] $MediaFullPath
+        [string] $MediaFullPath,
+        [string] $BatchScriptName = 'run_batch_fisheye_v360.ps1'
     )
     $cur = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($MediaFullPath))
     for ($depth = 0; $depth -lt 12; $depth++) {
         $playlistLocal = Join-Path $cur '3d_playlist_local'
-        $batchScriptRoot = Join-Path $cur 'run_batch_fisheye_v360.ps1'
-        $batchScriptSynced = Join-Path $playlistLocal 'run_batch_fisheye_v360.ps1'
+        $batchScriptRoot = Join-Path $cur $BatchScriptName
+        $batchScriptSynced = Join-Path $playlistLocal $BatchScriptName
         $batchScript = $null
         if (Test-Path -LiteralPath $batchScriptSynced -PathType Leaf) {
             $batchScript = $batchScriptSynced
@@ -165,13 +166,17 @@ function Start-FisheyeBatchQueueFollowUp {
         [Parameter(Mandatory = $true)]
         [string] $CompletedMediaFullPath,
         [Parameter(Mandatory = $true)]
-        [string] $ScriptDir
+        [string] $ScriptDir,
+        # Batch that continues the queue (both use the fisheye_batch DPL and its sidecar).
+        [ValidateSet('fisheye', 'hybrid')]
+        [string] $Workflow = 'fisheye'
     )
+    $batchScriptName = if ($Workflow -eq 'hybrid') { 'run_batch_vr_hybrid.ps1' } else { 'run_batch_fisheye_v360.ps1' }
     $script:FisheyeBatchFollowUpProcessStarted = $false
     $completedFull = [System.IO.Path]::GetFullPath($CompletedMediaFullPath)
-    $bundle = Find-FisheyeBatchBundle -MediaFullPath $completedFull
+    $bundle = Find-FisheyeBatchBundle -MediaFullPath $completedFull -BatchScriptName $batchScriptName
     if ($null -eq $bundle) {
-        $msg = 'No run_batch_fisheye_v360.ps1 beside 3d_playlist_local; skipping queue follow-up.'
+        $msg = "No $batchScriptName beside 3d_playlist_local; skipping queue follow-up."
         Write-Host $msg
         return $false
     }
@@ -219,10 +224,10 @@ function Start-FisheyeBatchQueueFollowUp {
     }
 
     Write-Host ''
-    Write-Host 'Starting fisheye batch for remaining queue...'
+    Write-Host "Starting $Workflow batch for remaining queue..."
     Write-Host "  Completed: $completedFull"
     Write-Host "  Batch:     $($bundle.BatchScript)"
-    $handoffMsg = "Launching batch -ResumeAfter $completedFull -SkipPotPlayer -SkipCompanionBinaries -SkipPotPlayerSeek"
+    $handoffMsg = "Launching $Workflow batch -ResumeAfter $completedFull -SkipPotPlayer -SkipCompanionBinaries -SkipPotPlayerSeek"
     Write-FisheyeContextHandoffLog -MediaRoot $bundle.MediaRoot -Message $handoffMsg
     try {
         $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) {
@@ -248,7 +253,7 @@ function Start-FisheyeBatchQueueFollowUp {
             return $true
         }
     } catch {
-        Write-Warning "Fisheye batch follow-up failed: $_"
+        Write-Warning "$Workflow batch follow-up failed: $_"
         Write-FisheyeContextHandoffLog -MediaRoot $bundle.MediaRoot -Message "FAILED: $_"
     }
     return $false
