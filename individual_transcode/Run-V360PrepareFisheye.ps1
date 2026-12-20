@@ -1433,6 +1433,10 @@ $fisheyeBatchFollowUpMedia = ''
 $fisheyeBatchFollowUpStarted = $false
 $shouldPause = (-not $NoPause) -and $ContextMenu -and -not $ChaseOnly -and -not $DryRun
 $isChaseWorker = $ChaseOnly -and $ChaseWorker
+# Right-click run: start paused like the batches. Armed here, not in the hidden pass-2 worker: this window polls the keys.
+if ($ContextMenu -and -not $ChaseOnly -and -not $DryRun -and (Get-Command Enable-WorkflowStartPause -ErrorAction SilentlyContinue)) {
+    [void](Enable-WorkflowStartPause -Label 'Clip')
+}
 
 if ($ChaseOnly) {
     $chaseTranscriptActive = $false

@@ -197,10 +197,12 @@ Run sequence:
 #   Between chase rounds or while only watching segments already on disk: Space arms a pending pause (below).
 # Enter: stop prepare shell + ffmpeg tree (fisheye batch), orchestrator child (flat queue), or Explorer
 #   context-menu transcode/prepare (-ContextMenu / -AllowEnterCancel); exit 130 / batch cancel.
+#   Cancelling a batch (or its timeout) stops every export ffmpeg on the PC (cmd line contains 3d_op_), so a
+#   right-click clip or another workflow running at the same time loses its export too.
 # Deadline: -BatchTimeoutSec / -WorkflowTimeoutSec / -WorkflowDeadlineUtc still tick while export is paused (exit 124).
-# Start paused (hybrid batch, fisheye batch, flat orchestrator): at the start (after the Quest session) the run
+# Start paused (hybrid batch, fisheye batch, flat orchestrator, right-click entries): at the start (after the Quest session) the run
 #   arms a pending pause: "Batch starts paused: the leaf export pauses as soon as it starts (pass-1 keeps running);
-#   Space resumes" ("Orchestrator ..." for the flat queue). Everything before the export runs as usual (pass-1
+#   Space resumes" ("Orchestrator ..." for the flat queue, "Clip ..." for a right-click run; the batch that follows it does not pause again). Everything before the export runs as usual (pass-1
 #   mezzanine, prepare, as-is copy); the export ffmpeg (3d_op_*) is suspended within ~1 s of starting
 #   ("[leaf-export] Paused as soon as it started (pending pause)"), then Space resumes it as usual. The key polls
 #   apply it (Invoke-LeafFfmpegArmedPause, from Invoke-BatchConsoleControlPoll / Invoke-TranscodeConsoleKeyPoll and
@@ -618,9 +620,9 @@ Run sequence:
 #     Install-ContextMenu.ps1 / Uninstall-ContextMenu.ps1 handle only the flat and fisheye entries.
 #     Same route as the batch for the clicked clip (standardized copy if present), PotPlayer RememberFiles resume +
 #     5s key override, 5400 s limit, segments in ...\hybrid. Starts the Quest session (control page, XR page, sensor / webcam / sleep holds)
-#     like the batch, with the clicked clip; the clip itself does not start paused. The flat / fisheye entries start none.
+#     like the batch, with the clicked clip; the export starts paused until Space (from the window or the Quest control page). The flat / fisheye entries start none.
 #     On success with 2+ clips in media_files.txt: run_batch_vr_hybrid.ps1 -ResumeAfter continues in the same window and
-#     process (no PotPlayer gate, no start pause, new 5400 s), so the Quest pages stay open across the handoff
+#     process (no PotPlayer gate, no second start pause, new 5400 s), so the Quest pages stay open across the handoff
 #     (PLAYLIST_QUEST_SESSION_CONTINUE; only the XR countdown changes).
 #     The session's PC Wi-Fi check runs before the encode starts (about 15 s, more if it has to connect).
 #     Closing the window ends the batch too. $env:PLAYLIST_QUEST_SESSION = '0' skips the Quest part (webcam / sleep holds stay). -DryRun prints the route and command only.

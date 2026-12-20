@@ -248,6 +248,7 @@ function Start-FisheyeBatchQueueFollowUp {
             '-SkipCompanionBinaries',
             '-SkipPotPlayerSeek'
         )
+        $env:PLAYLIST_START_PAUSED = '0'  # inherited: the run already started; no second start pause
         $proc = Start-Process -FilePath $shell `
             -ArgumentList (Format-FisheyeHandoffArgumentLine $argList) `
             -WorkingDirectory $bundle.MediaRoot `

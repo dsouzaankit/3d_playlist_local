@@ -266,6 +266,10 @@ if (Test-Path -LiteralPath $streamTo3DLiveScript -PathType Leaf) {
 }
 $script:TranscodeAllowEnterCancel = $AllowEnterCancel.IsPresent -or $ContextMenu.IsPresent
 $script:TranscodeEnterCancelled = $false
+# Right-click run: start paused like the batches (this process polls the keys, so it arms the pause).
+if ($ContextMenu.IsPresent -and -not $DryRun.IsPresent -and (Get-Command Enable-WorkflowStartPause -ErrorAction SilentlyContinue)) {
+    [void](Enable-WorkflowStartPause -Label 'Clip')
+}
 if ($ContextMenu.IsPresent -and [string]::IsNullOrWhiteSpace($SegmentNameSuffix)) {
     $SegmentNameSuffix = if (Get-Command Get-DlnaSegmentNameSuffix -ErrorAction SilentlyContinue) {
         Get-DlnaSegmentNameSuffix -Kind flat
@@ -1918,6 +1922,7 @@ if ($null -ne $orchestratorFollowUp) {
     Write-Host ''
     Write-Host 'Starting orchestrator (mutex released)...'
     $contextMenuHandedOffQuit = $true
+    $env:PLAYLIST_START_PAUSED = '0'  # the run already started; no second start pause
     try {
         $sh = Get-HostPowerShellExeForOrchestrator
         $argList = @(

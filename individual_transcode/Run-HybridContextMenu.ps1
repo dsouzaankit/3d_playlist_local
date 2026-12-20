@@ -9,7 +9,8 @@
     fisheye -> Run-V360PrepareFisheye.ps1 -ContextMenu
     flat    -> Run-TranscodeFfmpeg.ps1 -ContextMenu (template AVS, Full_SBS)
     asis    -> Run-SegmentCopyAsIs.ps1 (-c copy)
-  Resume: PotPlayer RememberFiles + 5s key override. Space=pause export, Enter=cancel.
+  Resume: PotPlayer RememberFiles + 5s key override. The export starts paused (Space resumes;
+  PLAYLIST_START_PAUSED=0 skips). Space=pause export, Enter=cancel.
 
   Starts the Quest session like the batch does (control page + XR page on the headset, sensor off, webcam
   off, PC awake; PLAYLIST_QUEST_SESSION=0 skips the Quest part). On success with 2+ clips in
@@ -96,7 +97,7 @@ try {
             $bundle = Start-FisheyeBatchQueueFollowUp -CompletedMediaFullPath $media -ScriptDir $PSScriptRoot -Workflow hybrid -NoLaunch
         }
         if ($bundle) {
-            # Same process on purpose (see .DESCRIPTION). No start pause: the run is already being watched.
+            # Same process on purpose (see .DESCRIPTION). No second start pause: the clicked clip had it.
             $env:PLAYLIST_QUEST_SESSION_CONTINUE = '1'
             $env:PLAYLIST_START_PAUSED = '0'
             $batchRan = $true
