@@ -207,9 +207,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $script:ExitCodeTimeout = 124
 # & from prepare chase shares this runspace — never Environment.Exit there (kills prepare after round 1).
-$script:TranscodeNestedInProcess = ($MyInvocation.CommandOrigin -eq 'Internal') `
-    -or ($MyInvocation.InvocationName -eq '&') `
-    -or ($MyInvocation.InvocationName -eq '.')
+# Call depth, not $MyInvocation.CommandOrigin: that reads 'Internal' under powershell -File too, and the process then
+# ended with 0 whatever the exit code was.
+$script:TranscodeNestedInProcess = @(Get-PSCallStack).Count -gt 1
 function Exit-RunTranscodeFfmpeg {
     param([Parameter(Mandatory = $true)][int] $Code)
     if ($script:TranscodeNestedInProcess) {
@@ -935,6 +935,7 @@ function Find-OrchestratorPlaylistBundle {
 }
 
 function Get-HostPowerShellExeForOrchestrator {
+    if (Get-Command Get-PreferredPowerShellExe -ErrorAction SilentlyContinue) { return (Get-PreferredPowerShellExe) }
     if ($PSVersionTable.PSEdition -eq 'Core') {
         return (Get-Command pwsh -ErrorAction Stop).Source
     }
@@ -1787,7 +1788,7 @@ try {
     try { $ffProc.WaitForExit() } catch { }
     if ($exitCode -eq $script:ExitCodeTimeout) {
         # timeout already assigned
-    } elseif ($parentLost) {
+    } elseif ($parentLost -or $script:TranscodeEnterCancelled) {
         $exitCode = 130
     } else {
         $robustEc = Get-RobustProcessExitCode -Process $ffProc

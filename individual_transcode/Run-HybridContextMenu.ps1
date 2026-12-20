@@ -85,9 +85,9 @@ try {
     }
 
     if ($DryRun) {
-        Write-Host "[DryRun] powershell.exe $(Format-FisheyeHandoffArgumentLine $childArgs)"
+        Write-Host "[DryRun] $(Get-PreferredPowerShellExe) $(Format-FisheyeHandoffArgumentLine $childArgs)"
     } else {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass @childArgs
+        & (Get-PreferredPowerShellExe) -NoProfile -ExecutionPolicy Bypass @childArgs
         $exitCode = [int]$LASTEXITCODE
         $cancelled = $exitCode -eq 130
         Write-Host ("Hybrid {0} finished (exit {1}): {2}" -f $route.Kind, $exitCode, $media)

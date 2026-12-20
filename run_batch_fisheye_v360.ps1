@@ -976,7 +976,7 @@ try {
             $mutexAcquired = $true
             break
         }
-        $others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        $others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue |
             Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'run_batch_fisheye_v360|Run-V360PrepareFisheye' })
         $otherNote = if ($others.Count -gt 0) {
             " (other batch/prepare pid(s): $(($others | ForEach-Object { $_.ProcessId }) -join ', '))"

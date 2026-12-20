@@ -6,6 +6,7 @@
 
 .NOTES
   Run once per user, no admin. Independent of Install-ContextMenu.ps1 (flat / fisheye entries).
+  Uses PowerShell 7 (pwsh.exe) when installed, else powershell.exe.
   The registry command embeds the path of the folder this is run from; re-run after moving the scripts.
   Remove with Uninstall-HybridContextMenu.ps1.
 #>
@@ -17,8 +18,9 @@ if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
     exit 1
 }
 
+$shellExe = & { . (Join-Path $PSScriptRoot 'Invoke-LeafFfmpegControl.ps1'); Get-PreferredPowerShellExe }
 # %L = long path; Explorer expands it before PowerShell runs.
-$command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -LiteralPath `"%L`""
+$command = "`"$shellExe`" -NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -LiteralPath `"%L`""
 $label = 'Hybrid (auto flat / fisheye / as-is) -> DLNA segments'
 
 # Keep in sync with Install-ContextMenu.ps1 and Uninstall-HybridContextMenu.ps1.

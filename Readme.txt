@@ -618,9 +618,11 @@ Run sequence:
 #   Context menu (common video types) -> Hybrid (auto flat / fisheye / as-is): Run-HybridContextMenu.ps1
 #     Own installer: individual_transcode\Install-HybridContextMenu.ps1 (remove: Uninstall-HybridContextMenu.ps1);
 #     Install-ContextMenu.ps1 / Uninstall-ContextMenu.ps1 handle only the flat and fisheye entries.
+#     Both installers register PowerShell 7 (pwsh.exe) when it is installed, else powershell.exe; re-run them after installing it.
 #     Same route as the batch for the clicked clip (standardized copy if present), PotPlayer RememberFiles resume +
 #     5s key override, 5400 s limit, segments in ...\hybrid. Starts the Quest session (control page, XR page, sensor / webcam / sleep holds)
 #     like the batch, with the clicked clip; the export starts paused until Space (from the window or the Quest control page). The flat / fisheye entries start none.
+#     Enter cancels the clicked clip and closes the window; the batch does not start.
 #     On success with 2+ clips in media_files.txt: run_batch_vr_hybrid.ps1 -ResumeAfter continues in the same window and
 #     process (no PotPlayer gate, no second start pause, new 5400 s), so the Quest pages stay open across the handoff
 #     (PLAYLIST_QUEST_SESSION_CONTINUE; only the XR countdown changes).
