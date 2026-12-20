@@ -355,6 +355,7 @@ Run sequence:
 #     play, which used to stall the page near the end of each minute with no advance. Copies are made eagerly, not on
 #     request, because the page drifts a few seconds behind the writer every minute (load + buffering ~100 Mbit/s):
 #     on-demand copies failed once it lagged ~50 s. A version with no copy left gets 410 instead of the new bytes.
+#     Leftovers of an earlier run are copied on request only, so they do not push this run's copies out.
 #     The page moves to the next segment on a media error (up to 3 in a row, debug ring: media-error) and after a
 #     6 s stall within 8 s of the end, or 20 s anywhere (stall-advance). Mid-segment freezes that cleared only on
 #     Pause / Play: at ~80 Mbit/s Quest Browser can sit on an empty buffer until the <video> is paused and played
@@ -386,6 +387,8 @@ Run sequence:
 #     First run: Windows Firewall asks to allow python.exe - allow it on private networks or the headset cannot connect.
 #   Page: playlists Hybrid / Fisheye / Flat = those folders, oldest segment first; Launch starts on the newest finished
 #     segment, and at each end it plays the next one written after it (waits while that slot is still being muxed).
+#     Playback a whole lap behind the writer (it runs up to 1.2x) continues with the newer version of the slot it just
+#     played, skipping the overwritten minute; it used to freeze there until the other slot was finished (~45 s).
 #     A wait longer than ~2 s (a short hybrid pass-2 chunk ends before the next round is written) replays the last
 #     two finished chunks it played, oldest first, from their server snapshot copies (playback-replay, source
 #     replay, label "replay while the next segment is written"); the new slot cuts in as soon as it is finished.
@@ -393,7 +396,8 @@ Run sequence:
 #     Leftovers of an earlier run: a slot older than its folder's running workflow (registeredUtc in
 #     %TEMP%\loopsegments-playlist-session.json, name = folder) is listed with stale=true. Until this run has a finished
 #     slot the playlist is just those, looped back-to-back (label "previous run"); then the next clip end switches to
-#     this run and they drop out. Before this, a new run still standardizing showed the previous run's last minute and
+#     this run and they drop out for good (two slots of this run count as a finished one: at a changeover both look
+#     unfinished for ~2.5 s, which used to bring unplayable leftovers back, and 4 errors in a row closed AR / VR). Before this, a new run still standardizing showed the previous run's last minute and
 #     then "Waiting for the next segment..." for 90 s per clip. No leftovers either: the list fills in by itself (checked
 #     every 3 s), and if Launch was pressed playback starts on the first segment.
 #     Workflow timeout countdown: top-left badge "workflow timeout in H:MM:SS" (amber in the last 10 min, red once
