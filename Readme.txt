@@ -719,6 +719,7 @@ Run sequence:
 #     ConvertTo-StreamTo3DGuiTemplate -GuiAvsPath '<GUI output>.avs'
 #     One click instead: double-click individual_transcode\Rebuild-StreamTo3DGuiTemplate.cmd and pick the
 #     GUI output .avs, or drop the .avs onto it (same as running StreamTo3DGuiTemplate.ps1 directly).
+#     The .cmd uses PowerShell 7 (pwsh.exe) when it is installed, else powershell.exe.
 #     Overwrites individual_transcode\StreamTo3D.gui.template.avs; the next run uses it.
 #     It says whether the new template supports the XR page 3D conversion settings, and warns when saved XR
 #     overrides would still replace the new GUI values (Reset to template in the panel to use the GUI's).
@@ -809,7 +810,7 @@ Run sequence:
 #   Fisheye/hybrid batch and flat orchestrator both continue after the current clip through the live playlist tail;
 #   on empty tail they reset the cursor to the oldest live item, then one idle poll (-LiveQueueIdlePollSec, default 20s) if still empty.
 #   Manual: .\3d_playlist_local\Watch-MediaFolderPlaylists.ps1 [-Once] [-PollSeconds 60] [-Foreground]
-#   Polls recursively every 60 s; keeps running after the batch ends (stop its hidden powershell.exe to end it).
+#   Polls recursively every 60 s; keeps running after the batch ends (stop its hidden pwsh.exe, or powershell.exe without PowerShell 7, to end it).
 #   Opt out: -SkipMediaFolderWatcher on either batch script (also not started with -DryRun). Logs: individual_transcode\transcode_logs\media_folder_watcher\
 
 # optional/as-needed

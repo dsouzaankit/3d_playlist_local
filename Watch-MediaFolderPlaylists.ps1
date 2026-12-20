@@ -109,7 +109,12 @@ function Start-MediaFolderPlaylistWatcher {
     # Child process enforces single-instance via named mutex; a second start exits 0 immediately.
     $shell = $ShellExe
     if ([string]::IsNullOrWhiteSpace($shell)) {
-        $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        # PowerShell 7 when installed, else Windows PowerShell 5.1.
+        $shell = (Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if (-not $shell) { $shell = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe' }
+        if (-not (Test-Path -LiteralPath $shell -PathType Leaf)) {
+            $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        }
     }
     $argList = @(
         '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass',
