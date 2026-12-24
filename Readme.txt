@@ -268,7 +268,7 @@ Run sequence:
 #   A new workflow start stops any such helper first (log: "stopped the last quit's history helper"), so it cannot
 #   close the new run's control page / Quest Browser or switch Wi-Fi off mid-run; the new run's quit cleans instead.
 #   Off: $env:PLAYLIST_QUEST_SESSION='0', or "session": false in individual_transcode\quest\playlist-quest.json.
-#   PC Wi-Fi: first, the workflow window joins a saved Wi-Fi on the router whitelist, quest_tools' wifiWhitelist
+#   PC Wi-Fi: off by default (the PC stays on whatever network it is on). With "pcWifiJoin": true, first the workflow window joins a saved Wi-Fi on the router whitelist, quest_tools' wifiWhitelist
 #     (["5pmY", "3pKe"] in quest_tools\quest-tools.json; the Loop Segments companion keeps its own 5pmY match: text in the profile
 #     name / SSID, in preference order, 5 GHz first within one; exact names in wifiIgnore, e.g. ATT-WIFI-3pKe_2.4GHz,
 #     are skipped) when one is in range (scans
@@ -286,7 +286,7 @@ Run sequence:
 #     disconnects now; unlocking / plugging in the iPhone (checked every ~5 s) hands over to the hotspot step, and
 #     Hotspot turned on by hand (checked every ~15 s) is joined. No keyboard (input redirected): stays on it. "pcWifiLeaveOther": false
 #     stays on / goes back to the other Wi-Fi instead. individual_transcode\quest\Connect-PlaylistPcWifi.ps1 (-DryRun logs the decision only), using
-#     Loop Segments' windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off: "pcWifiJoin": false.
+#     Loop Segments' windows\lib\Get-LoopSegmentsWifi.ps1. Log: "Playlist Wi-Fi:" lines. Off by default (the Wi-Fi is left alone); on: "pcWifiJoin": true.
 #     Why a whitelist rather than any router in range: on these APs mDNS works (the Quest resolves <COMPUTERNAME>.local
 #     there; see the mDNS check below, done on 5pmY), and we have their admin credentials, so their settings (channel,
 #     client isolation, reboot) are ours to fix. Add an AP to wifiWhitelist only when both hold for it. On an unknown router either can fail: mDNS / client-to-client traffic is often blocked, and
@@ -295,7 +295,7 @@ Run sequence:
 #     before that it tries the last address and port that worked). Client isolation off is needed for that lookup and
 #     for every connection to the Quest (adb, control page, XR page, DLNA); it alone does not make mDNS work, since
 #     some routers still drop multicast between Wi-Fi clients - on 5pmY both were checked.
-#   iPhone hotspot: when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), or an iPhone
+#   iPhone hotspot: off by default (the workflow never turns Hotspot on). With "hotspotScreen": true, when this PC has a 172.20.10.x address (iPhone Personal Hotspot, USB tether or Wi-Fi), or an iPhone
 #     is on USB with Hotspot still off, the session also runs the iPhone shortcut "Hotspot Screen On" (Loop Segments'
 #     windows\usb\Open-IphoneHotspotScreen.ps1, over USB; phone unlocked). The shortcut turns Hotspot on, then opens its
 #     Settings screen so iOS advertises the hotspot and the Quest can find it (the one shortcut that turns Hotspot
@@ -306,7 +306,7 @@ Run sequence:
 #     adb over the hotspot, or this PC's Wi-Fi joins it (a joined client keeps it advertised), the phone goes to the
 #     Home Screen (waits up to hotspotScreenQuestWaitSec, 600 s, for the Quest; stops when the workflow ends). Nothing runs when the Quest is already on the hotspot, or while the PC's Wi-Fi is connected to an
 #     AP on wifiWhitelist (5pmY, 3pKe; the Quest stays on that AP and reaches the PC there; routing is left to Windows).
-#     Any other Wi-Fi or Ethernet does not stop it. Off: "hotspotScreen": false.
+#     Any other Wi-Fi or Ethernet does not stop it. Off by default; on: "hotspotScreen": true.
 #     Log "hotspot screen - no iPhone on USB - but Windows still lists the iPhone": the shortcut never reached the
 #     phone (pymobiledevice3 usbmux list is []). Usually the phone was locked (iOS blocks USB data until unlocked):
 #     unlock it, tap Trust with the passcode if it asks. Still not listed: admin PowerShell
