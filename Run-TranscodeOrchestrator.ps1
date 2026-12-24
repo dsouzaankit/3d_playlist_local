@@ -1972,7 +1972,7 @@ $orchestratorExitCode = 0
 }
 
 } finally {
-    # First, before the steps below: iCloud needs time to bring hotspot_hold.txt to the phone.
+    # First, before the steps below: so the phone has the ended hold (by Bluetooth, else iCloud) before it is unplugged.
     if (Get-Command Release-PlaylistHotspotHoldOnQuit -ErrorAction SilentlyContinue) { Release-PlaylistHotspotHoldOnQuit }
     Stop-OrchestratorCompanionBinaries
     if (-not $DryRun -and (Get-Command Invoke-DlnaWorkflowQuitCleanup -ErrorAction SilentlyContinue)) {
