@@ -16,7 +16,8 @@ st3d_root = os.environ.get('STREAMTO3D_ROOT') or os.path.join(os.environ.get('Pr
 st3d_exe = os.path.join(st3d_root, 'Streamto3D.exe')
 
 # Click positions relative to the StreamTo3D window. They depend on the screen resolution / scaling:
-# on another PC read them with get_cursor_pos_manual.py (screen position minus the window's top-left) and set STREAMTO3D_CLICKS, for example
+# on another PC read them with get_cursor_pos_manual.py (screen position minus the window's top-left)
+# and set STREAMTO3D_CLICKS, for example
 #   setx STREAMTO3D_CLICKS "convert=1541,657;path_bar=1319,231"   (names left out keep these defaults)
 CLICKS = {
     'convert': (1541, 657),
