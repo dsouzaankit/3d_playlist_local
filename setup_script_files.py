@@ -113,8 +113,13 @@ def register_scripts_root():
 
 def parse_args(argv):
     """setup_script_files.py [MEDIA_ROOT ...] [--hub PATH | --no-hub]
-    No MEDIA_ROOT -> DEFAULT_MEDIA_ROOTS. Missing roots/drives are skipped."""
-    roots, hub, i = [], DEFAULT_WEB_COMPANION_HUB, 0
+    No MEDIA_ROOT -> PLAYLIST_MEDIA_ROOTS (';' between folders), else DEFAULT_MEDIA_ROOTS.
+    No --hub -> PLAYLIST_WEB_HUB ('0' = none), else DEFAULT_WEB_COMPANION_HUB.
+    Missing roots/drives are skipped."""
+    roots, i = [], 0
+    hub = os.environ.get('PLAYLIST_WEB_HUB', '').strip() or DEFAULT_WEB_COMPANION_HUB
+    if hub == '0':
+        hub = None
     while i < len(argv):
         a = argv[i]
         if a == '--no-hub':
@@ -125,9 +130,11 @@ def parse_args(argv):
         else:
             roots.append(a)
         i += 1
-    return (roots or list(DEFAULT_MEDIA_ROOTS)), hub
+    env_roots = [r.strip().strip('"') for r in os.environ.get('PLAYLIST_MEDIA_ROOTS', '').split(';') if r.strip()]
+    return (roots or env_roots or list(DEFAULT_MEDIA_ROOTS)), hub
 
 
+# Used when this PC sets no PLAYLIST_MEDIA_ROOTS / PLAYLIST_WEB_HUB.
 DEFAULT_MEDIA_ROOTS = ['F:\\f1_media', 'E:\\e1_media', 'D:\\d1_media', 'P:\\p_cld_media', 'L:\\pcld_ios_media']
 DEFAULT_WEB_COMPANION_HUB = r'P:\p_cld_media\web_compann_plst'
 

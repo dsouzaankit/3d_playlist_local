@@ -36,7 +36,24 @@ Run sequence:
 #   setup_venv.bat uses its own folder (%~dp0) and rebuilds py_venv1 only when its python is missing or
 #   broken (a copied venv still runs: pyvenv.cfg home= is the base Python on C:). It calls the venv python
 #   directly (a copied activate.bat still points at the old drive). Requires `py -3.12` on the PC.
-#   Still drive-specific by design: media roots, the web companion hub and the dummy M: DLNA output letter.
+#   The dummy M: DLNA output letter needs no setup (another free letter is used when M: is taken).
+#
+# Running on another PC:
+#   Needs: Python 3.12 (py -3.12), PowerShell 7, StreamTo3D (its ffmpeg is used when none is on PATH), AviSynth+,
+#   PotPlayer, AutoHotkey v2 (optional). Then steps 1-3 above. Everything else is found or detected; what differs
+#   is set per PC with environment variables (setx NAME "value", then open a new window). They are not kept in a
+#   file here because this folder is synced between PCs. Not set = the defaults in brackets.
+#     ALL_SCRIPTS_ROOT       scripts root [found on any drive, see above]
+#     PLAYLIST_MEDIA_ROOTS   media roots, ';' between them: setup_script_files.py, Cleanup-TranscodeLogs.ps1, LAN
+#                            bitrate sidecars [the F: E: D: P: L: folders above; missing ones are skipped]
+#     PLAYLIST_WEB_HUB       web companion hub folder, 0 = none [P:\p_cld_media\web_compann_plst]
+#     STREAMTO3D_ROOT        StreamTo3D folder [%ProgramFiles%\StreamTo3D]; also rewrites the GUI template's plugin paths
+#     STREAMTO3D_CLICKS      flat batch: click positions in the StreamTo3D window, which depend on screen resolution and
+#                            scaling. Read them with get_cursor_pos_manual.py; names in batch_convert_streamTo3D.py
+#     FFMPEG_VIDEO_ENCODER   pin the encoder [first that passes a 2-frame test: av1_qsv, av1_nvenc, av1_amf, hevc_qsv,
+#                            hevc_nvenc, hevc_amf, libx264 (CPU, may be slower than realtime)]
+#     The encoder choice is in individual_transcode\Resolve-VideoEncoder.ps1. Where this file says av1_qsv, read "the
+#     chosen encoder"; its quality and speed notes were measured on Intel only.
 #   Virtual / cloud drives (e.g. Icedrive): Defender may quarantine the compiled AutoHotkey *.exe
 #   (Trojan:Win32/Bearfoos.B!ml, false positive) while it syncs, so robocopy reports exit 8 for that file.
 #   Restore / allow it in Windows Security, or run with -SkipCompanionBinaries.

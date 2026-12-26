@@ -2,8 +2,9 @@
 
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 
-# Attach/map p-cloud network drive first!
-$FilePath = "P:\_My Videos\pCloud.mp4" # Replace with the actual path to sample mp4!
+# Any video works as the sample: the first one in the media folder.
+$FilePath = (Get-ChildItem -Path "..\*" -Include "*.mp4","*.mkv","*.ts","*.wmv" | Select-Object -First 1).FullName
+if (-not $FilePath) { Write-Host 'No media in the parent folder.'; return }
 # Replace below with the name of the property you are looking for (e.g., "Title", "Subject", "Date created")
 $PropertyName = "Frame width"		# 324
 # $PropertyName = "Frame height"	# 322 

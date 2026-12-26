@@ -47,7 +47,7 @@ def move_media_files_recursive(source_dir, dest_dir):
             print(f"An unexpected error occurred with file {file_path}: {e}")
 
 # Define your source and destination folder paths
-source_directory = 'C:\\ProgramData\\StreamTo3D'
+source_directory = os.path.join(os.environ.get('ProgramData', 'C:\\ProgramData'), 'StreamTo3D')
 destination_directory = '.\\avs'
 
 move_media_files_recursive(source_directory, destination_directory)

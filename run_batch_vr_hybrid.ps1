@@ -990,9 +990,8 @@ function Resolve-HybridLanSegmentBitrateMbps {
             [void]$candidates.Add((Join-Path $parent 'lan_recommended_segment_bitrate.json'))
         }
     }
-    [void]$candidates.Add('L:\pcld_ios_media\scripts\lan_throughput.json')
-    [void]$candidates.Add('L:\pcld_ios_media\archive\lan_recommended_segment_bitrate.json')
-    [void]$candidates.Add('L:\pcld_ios_media\lan_recommended_segment_bitrate.json')
+    . (Join-Path $playlistLocal 'individual_transcode\Resolve-AllScriptsRoot.ps1')
+    foreach ($p in @(Get-LanBitrateSidecarPaths)) { [void]$candidates.Add($p) }
 
     foreach ($sidecar in $candidates) {
         if ([string]::IsNullOrWhiteSpace($sidecar)) { continue }

@@ -234,6 +234,15 @@ if ($null -eq $widthPropId -or $null -eq $heightPropId) {
 $InputDir = '..\*'
 $OutputDir = 'standardized'
 $FFmpegPath = 'ffmpeg.exe'
+$transcodeDir = Join-Path $PSScriptRoot 'individual_transcode'
+. (Join-Path $transcodeDir 'Invoke-LeafFfmpegControl.ps1')
+. (Join-Path $transcodeDir 'Resolve-VideoEncoder.ps1')
+# PATH, else StreamTo3D's bundled ffmpeg; its folder joins this process's PATH so ffprobe.exe is found too.
+$resolvedFfmpeg = Resolve-FfmpegExecutable
+if ($resolvedFfmpeg) {
+    $FFmpegPath = $resolvedFfmpeg
+    $env:Path = "$env:Path;$([System.IO.Path]::GetDirectoryName($resolvedFfmpeg))"
+}
 $ffprobeCmd = Get-Command ffprobe.exe -ErrorAction SilentlyContinue
 $FfprobeExe = if ($ffprobeCmd) { $ffprobeCmd.Source } else { $null }
 
@@ -290,7 +299,16 @@ Get-ChildItem -Path $InputDir -Include '*.ts', '*.mp4', '*.wmv', '*.mkv', '*.mov
 
     $InputFile = $_.FullName
     $OutputFile = $DestinationPath
-    $Arguments = "-init_hw_device d3d11va=hw -filter_hw_device hw -i `"$InputFile`" -/filter_complex filter_complex_fhd.txt -map `"[vout]`" -map `"[aout]`"? -c:v hevc_qsv -global_quality 20 -c:a aac -movflags +faststart `"$OutputFile`""
+    # HEVC (or H.264) only: the phone app cannot pass AV1 through. The filters run on the CPU.
+    $encoder = Resolve-FfmpegVideoEncoder -Ffmpeg $FFmpegPath -Family hevc
+    $hwInit = if ($encoder -eq 'hevc_qsv') { '-init_hw_device d3d11va=hw -filter_hw_device hw ' } else { '' }
+    $encodeArgs = switch -Wildcard ($encoder) {
+        '*_qsv'   { "-c:v $encoder -global_quality 20" }
+        '*_nvenc' { "-c:v $encoder -rc vbr -cq 22 -b:v 0" }
+        '*_amf'   { "-c:v $encoder -rc cqp -qp_i 20 -qp_p 22" }
+        default   { "-c:v $encoder -preset medium -crf 20" }
+    }
+    $Arguments = "${hwInit}-i `"$InputFile`" -/filter_complex filter_complex_fhd.txt -map `"[vout]`" -map `"[aout]`"? $encodeArgs -c:a aac -movflags +faststart `"$OutputFile`""
 
     Write-Host "Processing: $InputFile"
     Write-Host "Output to: $OutputFile"
@@ -304,7 +322,7 @@ Get-ChildItem -Path $InputDir -Include '*.ts', '*.mp4', '*.wmv', '*.mkv', '*.mov
         Write-Host "  Faststart present (moov at head)."
     }
     else {
-        Write-Host "  Encode wrote moov at EOF; remuxing faststart (hevc + aac)."
+        Write-Host "  Encode wrote moov at EOF; remuxing faststart ($encoder + aac)."
         [void](Invoke-FaststartRemux -FFmpegPath $FFmpegPath -SourcePath $OutputFile)
     }
 }
