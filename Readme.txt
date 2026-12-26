@@ -19,7 +19,7 @@ Run sequence:
 #   2. From the NEW copy run:  <newroot>\py_venv1\Scripts\python.exe <newroot>\3d_playlist_local\setup_script_files.py
 #        [MEDIA_ROOT ...] [--hub PATH | --no-hub]
 #      It records the new root in %LOCALAPPDATA%\3d_playlist_local\all_scripts_root.txt and redeploys
-#      the 3 launchers to every media folder under MEDIA_ROOT (default: F:\f1_media, E:\e1_media,
+#      the 3 launchers to every media folder under MEDIA_ROOT (default: PLAYLIST_MEDIA_ROOTS, else F:\f1_media, E:\e1_media,
 #      D:\d1_media, P:\p_cld_media, L:\pcld_ios_media; missing roots are skipped).
 #   3. Run any run_batch_*.ps1 beside media_files.txt as before. The console prints "Scripts root: ...".
 #   How launchers find <root> (individual_transcode\Resolve-AllScriptsRoot.ps1; the run_batch_*.ps1
@@ -346,11 +346,11 @@ Run sequence:
 #     for the PC Wi-Fi and iPhone hotspot steps above);
 #     its older loop-segments-windows.json questPlaylist* keys are still read when playlist-quest.json lacks a key.
 #   Generic headset layer (adb, finding the headset, proximity sensor, keep-awake, Wi-Fi off, Quest Browser
-#   DevTools, the control page host, the end-of-session cleanup, SKYBOX database): the quest_tools repo, P:\all_scripts\quest_tools ($env:QUEST_TOOLS_REPO, else <scripts root>\quest_tools,
+#   DevTools, the control page host, the end-of-session cleanup, SKYBOX database): the quest_tools repo ($env:QUEST_TOOLS_REPO, else <scripts root>\quest_tools,
 #   else a quest_tools folder next to this repo), loaded by both this repo's quest\ scripts and Loop Segments'. One
 #   checkout for both; its settings (adb, controlPort, close tabs / clear history / Wi-Fi off at the end) are
 #   quest_tools\quest-tools.json. Setup (adb, developer mode, wireless adb) and adb trouble: quest_tools\README.md.
-#   By hand: pwsh -File P:\all_scripts\quest_tools\Invoke-QuestHeadset.ps1 (read-only status; -ResetAdb, -EnableProximity, ...).
+#   By hand: pwsh -File <scripts root>\quest_tools\Invoke-QuestHeadset.ps1 (read-only status; -ResetAdb, -EnableProximity, ...).
 #   adb hangs (adb devices / connect / even kill-server never return, PowerShell windows freeze with them; headset
 #   still on USB or listed by mDNS): the adb server is stuck (seen: two adb.exe running). The session's keep-awake
 #   helper (Loop Segments Watch-LoopSegmentsQuestLanTab.ps1, through quest_tools) resets it by itself once `adb devices` times out (10 s):
@@ -591,7 +591,7 @@ Run sequence:
 #     running flat clip keeps its bitrate, a new result applies from the next clip (no mid-clip restart: see "Flat export
 #     cut short" below); the hybrid batch only pins a value you chose, otherwise it passes
 #     its sidecar result as -SegmentVideoBitrateFallbackMbps below the Quest result), else lan_recommended_segment_bitrate.json /
-#     scripts\lan_throughput.json from Measure-LoopSegmentsLanThroughput.ps1 (after rclone L: mount;
+#     scripts\lan_throughput.json from Measure-LoopSegmentsLanThroughput.ps1 (under L:\pcld_ios_media or PLAYLIST_MEDIA_ROOTS;
 #     default recommend = 80% of measured LAN Mbps). -SkipLanBitrateCap ignores sidecars (falls back to ~30M).
 #     Hard cap 80M on every source (explicit/env/LAN/sidecar): av1_qsv CBR at ~100M pads frames to the budget
 #     but codes them at a far worse QP -> blocky / "hazy" output (33 dB vs 42 dB at <=95M, 2560x720@24).
