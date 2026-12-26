@@ -253,8 +253,8 @@ Run sequence:
 #   iPhone hotspot and the Quest pages come up while a start clip is picked. In the background it holds the
 #   Quest proximity sensor off and opens the Quest control page in Quest Browser; this window prints a sign-in
 #   link to the same page for the PC (optional, nothing opens there). Once the headset is awake and the page is open,
-#   the XR player page (below) opens in front: served from this PC and opened in Quest Browser next to the control
-#   page. "player": "none" (individual_transcode\quest\playlist-quest.json) or $env:PLAYLIST_QUEST_PLAYER =
+#   the XR player page (below) opens too: served from this PC and opened in Quest Browser next to the control
+#   page, whose tab then comes back to the front. "player": "none" (individual_transcode\quest\playlist-quest.json) or $env:PLAYLIST_QUEST_PLAYER =
 #   none skips it. (SKYBOX VR Player as the Quest player - "skybox" - was removed 2026-11-23: WebXR in Quest Browser
 #   replaced it, and SKYBOX reset its passthrough on every launch. A leftover "skybox" opens the XR page.)
 #   Every quit (End session or natural end) first closes the XR page's Quest Browser tabs
@@ -473,7 +473,7 @@ Run sequence:
 #     not the headset's zone: a Quest left on UTC showed UTC.
 #   Push to the headset: quest\Start-PlaylistLocalQuestXr.ps1 (session step 4) waits for the control page open and an
 #     awake headset, then opens http://<host>:<port>/xr?mode=<workflow> in-process with quest_tools'
-#     Open-QuestPage (no sign-in; XR tab in front of the control page), then isSecureContext is read and, when false,
+#     Open-QuestPage (no sign-in; the control page's tab ends up in front), then isSecureContext is read and, when false,
 #     the origin is added to Quest Browser chrome://flags #unsafely-treat-insecure-origin-as-secure (helper tab: this
 #     server's /xr-assets/lsclean) and the browser restarts once (WebXR needs a secure context).
 #   Host (quest_tools Resolve-QuestPcHost; the flag lists exact origins, so a new DHCP address means one more flag add +
