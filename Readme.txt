@@ -625,7 +625,7 @@ Run sequence:
 #         - As-is segments are always tagged LR_180, so the XR page's Projection Auto shows them as a VR180 half
 #           sphere: for a flat SBS movie set the Projection picker to flat by hand.
 #         - No stop when Wi-Fi goes idle (3d_loop_segments had one): -BatchTimeoutSec, Enter or End session ends it.
-#       flatNonHevcAv1MaxKbps (default 4000) / flatHevcAv1MaxKbps (default 2000) — below -> flat, else fisheye
+#       flatNonHevcAv1MaxKbps (default 5000) / flatHevcAv1MaxKbps (default 2500) — below -> flat, else fisheye
 #         These only pick the projection; they are not a quality bar. Source bitrate to aim for so 2D->3D shows little
 #         pixelation in the headset (rules of thumb, not measured here; 24-30 fps, H.264 | HEVC/AV1):
 #           720p 4-5 | 2.5-3 Mbps, 1080p 8 | 4-5 Mbps, 1440p 14-16 | 8-10 Mbps, 4K 35-40 | 18-25 Mbps
