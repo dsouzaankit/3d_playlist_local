@@ -626,6 +626,13 @@ Run sequence:
 #           sphere: for a flat SBS movie set the Projection picker to flat by hand.
 #         - No stop when Wi-Fi goes idle (3d_loop_segments had one): -BatchTimeoutSec, Enter or End session ends it.
 #       flatNonHevcAv1MaxKbps (default 4000) / flatHevcAv1MaxKbps (default 2000) — below -> flat, else fisheye
+#         These only pick the projection; they are not a quality bar. Source bitrate to aim for so 2D->3D shows little
+#         pixelation in the headset (rules of thumb, not measured here; 24-30 fps, H.264 | HEVC/AV1):
+#           720p 4-5 | 2.5-3 Mbps, 1080p 8 | 4-5 Mbps, 1440p 14-16 | 8-10 Mbps, 4K 35-40 | 18-25 Mbps
+#         About 50% more for 50/60 fps, and again for grain, dark scenes or fast motion. A higher segment bitrate does not
+#         remove blocks already in the source, nor does a high-bitrate re-encode of a poor original.
+#         Clips between the threshold and these numbers go to fisheye: if they look blocky there, raise
+#         flatNonHevcAv1MaxKbps (e.g. 6000-8000) so they go to flat.
 #       defaultKindWhenBitrateUnknown (asis|flat|fisheye, default fisheye)
 #       asisSegmentSuffix (default LR_180)
 #     As-is remux ignores encode bitrate / -maxrate caps; -BatchTimeoutSec / -WorkflowDeadlineUtc still apply;
